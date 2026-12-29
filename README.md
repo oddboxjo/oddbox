@@ -4,7 +4,7 @@ A simple, fast website for the OddBox Instagram shop: products, real customer re
 "Order on Instagram / WhatsApp" buttons. It works on phones (including Instagram's in-app
 browser), tablets and laptops, in English and Arabic.
 
-**Live address:** https://oddboxjo.github.io/oddbox/
+**Live address:** https://oddboxjo.com/
 
 You never need to touch HTML. Everything you'll change lives in **three files**:
 
@@ -37,25 +37,28 @@ Photos go in `images/products/` and `images/reviews/`, product videos in `videos
 | `images/og-image.png` | picture shown when the link is shared (1200×630) |
 | `images/favicon.svg`, `favicon-32.png`, `apple-touch-icon.png` | browser-tab / home-screen icons |
 | `images/placeholder.svg` | shown automatically when a photo is missing |
-| `.nojekyll` | tells GitHub Pages to publish the files as they are (keep it) |
+| `.nojekyll` | tells GitHub to keep the files as they are (keep it) |
 | `.gitignore` | keeps `myImages/` out of the repository if you use git |
 
 </details>
 
 ---
 
-## 1. Put the site online (GitHub Pages)
+## 1. How the site is online
 
-1. Upload all the files to https://github.com/oddboxjo/oddbox (branch `main`):
-   **Add file → Upload files**, drag in everything from this folder **except `myImages`**, then **Commit changes**.
-   - On a Mac, `.nojekyll` is hidden. In Finder press **Cmd + Shift + .** to show it so it gets uploaded too.
-2. In the repository go to **Settings → Pages**.
-3. Under **Build and deployment → Source** choose **Deploy from a branch**.
-4. Branch: **main**, folder: **/ (root)** → **Save**.
-5. Wait 1–2 minutes. The site is live at **https://oddboxjo.github.io/oddbox/**
+- The files live on GitHub: https://github.com/oddboxjo/oddbox (branch `main`).
+- **Cloudflare Pages** (free) publishes them at **https://oddboxjo.com/**.
+  Every change you commit on GitHub goes live automatically in about a minute.
+- The domain `oddboxjo.com` is registered at **Cloudflare**. Keep **auto-renew** on
+  (Cloudflare dashboard → **Domain Registration → Manage Domains**). It costs about $10.5 a year.
+- Don't see a change? Refresh the page, or open it in a private window.
+  To check that a change was published: Cloudflare dashboard → **Workers & Pages → oddbox → Deployments**.
 
-After that, every change you commit goes live automatically in about a minute.
-(If you don't see a change, refresh the page, or open it in a private window.)
+**Setting it up again from scratch** (only if ever needed):
+1. Cloudflare dashboard → **Workers & Pages → Create → Pages → Import an existing Git repository → GitHub**,
+   allow **only** the `oddbox` repository.
+2. Framework preset **None**, build command **empty**, build output directory **`/`** → **Save and Deploy**.
+3. In the project → **Custom domains → Set up a custom domain** → add `oddboxjo.com`, then `www.oddboxjo.com`.
 
 ---
 
@@ -222,33 +225,27 @@ Keep dark text on bright colours (and the opposite) so it stays readable.
 
 ## 7. Instagram bio and story links
 
-- **Bio:** Instagram → Edit profile → **Links** → add `https://oddboxjo.github.io/oddbox/`
+- **Bio:** Instagram → Edit profile → **Links** → add `https://oddboxjo.com/`
 - **Link one product in a story:** open the site, tap the product, tap **"Share this product"**
   (it copies the link), then in your story add the **Link sticker** and paste it.
-  The link looks like `https://oddboxjo.github.io/oddbox/#product=cloud-lamp` and opens that
+  The link looks like `https://oddboxjo.com/#product=cloud-lamp` and opens that
   product directly.
 - Order buttons open an Instagram DM (`ig.me/m/yourhandle`) or WhatsApp with the product
   name already typed in.
 
 ---
 
-## 8. Use your own domain later (e.g. oddbox.com)
+## 8. Your domain (oddboxjo.com)
 
-A custom domain means your link never changes, even if you move to Shopify or another store later.
+Your own domain means your link never changes, even if you move to Shopify or another host later.
 
-1. Buy the domain from any registrar (Namecheap, Cloudflare, GoDaddy, …).
-2. GitHub repo → **Settings → Pages → Custom domain** → type `oddbox.com` → **Save**.
-   (GitHub creates a `CNAME` file in the repo. Keep it.)
-3. At your registrar, open the **DNS settings** and add:
-   - four **A** records for `@` → `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`
-   - one **CNAME** record for `www` → `oddboxjo.github.io`
-4. Wait (minutes to a few hours), then tick **Enforce HTTPS** in Settings → Pages.
-5. In `index.html`, replace `https://oddboxjo.github.io/oddbox/` with `https://oddbox.com/` on the
-   3 lines marked ★ (link previews).
-6. Update the link in your Instagram bio.
+- It is registered and managed at Cloudflare (see section 1). Keep auto-renew on.
+- It is connected to the site in Cloudflare → **Workers & Pages → oddbox → Custom domains**
+  (both `oddboxjo.com` and `www.oddboxjo.com`).
+- If the address ever changes, replace `https://oddboxjo.com/` on the 3 lines marked ★ in
+  `index.html` (link previews), and update your Instagram bio.
 
 Everything else keeps working because the site only uses relative paths.
-GitHub's guide: https://docs.github.com/pages/configuring-a-custom-domain-for-your-github-pages-site
 
 ---
 
@@ -309,6 +306,6 @@ it gets a "Sample" label and a yellow "Preview mode" banner appears. Never use t
 - **Moving to Shopify:** product fields are flat on purpose. In a Shopify product CSV:
   `id` → Handle, `name` → Title, `description` → Body (HTML), `category` → Type,
   `price` → Variant Price, `badges` → Tags, `images` → Image Src
-  (use full links like `https://oddboxjo.github.io/oddbox/images/products/cloud-lamp-1.jpg`).
+  (use full links like `https://oddboxjo.com/images/products/cloud-lamp-1.jpg`).
 - **Google Sheet instead of files:** all data reading happens in one function, `loadData()` in
   `js/app.js`. It can be swapped for a published-CSV loader without changing anything else.
