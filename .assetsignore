@@ -1,3 +1,4 @@
+# Files that are NOT published on the website (same format as .gitignore)
 worker/
 wrangler.jsonc
 .assetsignore

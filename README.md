@@ -85,10 +85,19 @@ Until all three are set, the admin page refuses everyone.
 ### E. Upload the new code
 1. In **Workers & Pages → oddbox → Settings → Build**, check:
    Build command **empty**, Deploy command `npx wrangler deploy`, Root directory `/`.
-2. Upload the changed files to GitHub (**Add file → Upload files → Commit changes**).
-   On a Mac, press **Cmd + Shift + .** in Finder first. That shows the hidden files
-   `.assetsignore` and `.gitignore`, which must be uploaded too.
+2. Send the changes to GitHub. From this Mac (the folder is connected with a deploy key that
+   only works for this repo), in Terminal:
+   ```
+   cd ~/Documents/Claude/oddBox
+   git add -A
+   git commit -m "Short description of the change"
+   git push
+   ```
+   Or on github.com: **Add file → Upload files → Commit changes**. On a Mac, press
+   **Cmd + Shift + .** in Finder first. That shows the hidden files `.assetsignore` and
+   `.gitignore`, which must be uploaded too.
 3. Cloudflare publishes the update in 1–2 minutes (**Workers & Pages → oddbox → Deployments**).
+   Lost this Mac? Delete the key in GitHub → oddbox → **Settings → Deploy keys**.
 
 ### F. First sign-in
 1. Open https://oddboxjo.com/admin/ and sign in (with your Cloudflare account, or the emailed code if you turned on One-time PIN).
