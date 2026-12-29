@@ -7,6 +7,7 @@
   <meta name="description" content="OddBox brings trending, hard-to-find products to Jordan – often first. Real photos, real customer reviews. Order on Instagram or WhatsApp.">
   <meta name="theme-color" content="#0A0A0B">
   <meta name="format-detection" content="telephone=no">
+  <link rel="canonical" href="https://oddboxjo.com/">
 
   <!-- ==================================================================
        LINK PREVIEWS (Instagram DMs, WhatsApp, Facebook, X)
@@ -39,17 +40,24 @@
   <!-- Styles -->
   <link rel="stylesheet" href="css/style.css">
 
-  <!-- Web fonts from Google Fonts (load without blocking the page):
-       "Baloo Bhaijaan 2" for headings (English + Arabic), "Cairo" for Arabic text. -->
+  <!-- Web fonts from Google Fonts: "Baloo Bhaijaan 2" for headings (English + Arabic),
+       "Cairo" for Arabic text. Loaded by the script below so they never slow the page down. -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@600;700;800&amp;family=Cairo:wght@400;600;700;800&amp;display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@600;700;800&amp;family=Cairo:wght@400;600;700;800&amp;display=swap"></noscript>
 
-  <!-- Shop settings + early language/direction setup (prevents a layout flash) -->
+  <!-- Shop settings + early language/direction setup (prevents a layout flash).
+       On oddboxjo.com the server adds the settings saved in the admin page right after config.js. -->
   <script src="data/config.js"></script>
   <script>
     (function () {
-      var c = window.ODDBOX_CONFIG || {}, langs = c.languages || ["en"], lang = c.defaultLanguage || langs[0];
+      var fonts = document.createElement("link");
+      fonts.rel = "stylesheet";
+      fonts.href = "https://fonts.googleapis.com/css2?family=Baloo+Bhaijaan+2:wght@600;700;800&family=Cairo:wght@400;600;700;800&display=swap";
+      document.head.appendChild(fonts);
+
+      var s = window.ODDBOX_SETTINGS || {}, c = window.ODDBOX_CONFIG || {};
+      var langs = s.languages || c.languages || ["en"], lang = s.defaultLanguage || c.defaultLanguage || langs[0];
       try {
         var fromUrl = new URLSearchParams(location.search).get("lang");
         var saved = localStorage.getItem("oddbox-lang");
@@ -70,6 +78,7 @@
 <body>
   <a class="skip-link" href="#products" data-i18n="skipToProducts">Skip to products</a>
 
+  <p class="announcement" id="announcement" hidden></p>
   <p class="sample-banner" id="sample-banner" hidden></p>
 
   <!-- ============================== HEADER ============================== -->

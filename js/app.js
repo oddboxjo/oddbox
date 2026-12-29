@@ -1,7 +1,10 @@
 /* =====================================================================
    OddBox – website logic (plain JavaScript, no build step)
    ---------------------------------------------------------------------
-   You normally DON'T need to edit this file:
+   You normally DON'T need to edit this file.
+   On oddboxjo.com, products, reviews and texts come from the admin page
+   (oddboxjo.com/admin) – the server puts them into the page.
+   Without the server (opening index.html from a folder) the files are used:
      • products  → data/products.js
      • reviews   → data/reviews.js
      • texts, contact details, FAQ, languages → data/config.js
@@ -30,10 +33,23 @@
   /* ===================================================================
      1. SETUP & SMALL HELPERS
      =================================================================== */
-  const CONFIG = window.ODDBOX_CONFIG || {};
-  const TEXTS = CONFIG.text || {};
+  /** Settings saved in the admin page win; data/config.js fills in anything missing. */
+  function merge(base, over) {
+    if (!over || typeof over !== "object" || Array.isArray(over)) return over === undefined ? base : over;
+    const out = Object.assign({}, base && typeof base === "object" && !Array.isArray(base) ? base : {});
+    Object.keys(over).forEach((k) => {
+      const v = over[k];
+      out[k] = v && typeof v === "object" && !Array.isArray(v) ? merge(out[k], v) : v;
+    });
+    return out;
+  }
 
-  if (!window.ODDBOX_CONFIG) {
+  const CONFIG = merge(window.ODDBOX_CONFIG || {}, window.ODDBOX_SETTINGS || {});
+  const TEXTS = CONFIG.text || {};
+  // Products & reviews from the database (only when the page comes from the oddboxjo.com server).
+  const SERVER_DATA = window.ODDBOX_DATA && Array.isArray(window.ODDBOX_DATA.products) ? window.ODDBOX_DATA : null;
+
+  if (!window.ODDBOX_CONFIG && !window.ODDBOX_SETTINGS) {
     console.error("[OddBox] data/config.js did not load. Check it for a missing comma, quote or bracket.");
   }
 
@@ -50,7 +66,7 @@
   const LOCALES = { en: "en-GB", ar: "ar-JO-u-nu-latn" }; // date formats (Western digits in Arabic)
   const STORAGE_KEY = "oddbox-lang";
   // Parts of the page that are made "inert" (not clickable / not read aloud) while a popup is open.
-  const BACKGROUND = [".skip-link", "#sample-banner", ".site-header", "#main", ".site-footer", "#floating-cta"];
+  const BACKGROUND = [".skip-link", "#announcement", "#sample-banner", ".site-header", "#main", ".site-footer", "#floating-cta"];
 
   const state = {
     lang: "en",
@@ -274,20 +290,23 @@
 
   /* ===================================================================
      3. DATA
-     Mode A: data comes from data/products.js and data/reviews.js.
-     To use another source later (e.g. a Google Sheet), only loadData()
-     needs to change – everything else works with the cleaned lists.
+     From the database (oddboxjo.com: products in the order set in the
+     admin page), or from data/products.js and data/reviews.js.
+     Only loadData() knows where data comes from – everything else works
+     with the cleaned lists.
      =================================================================== */
   function loadData() {
-    if (!Array.isArray(window.PRODUCTS)) {
+    const rawProducts = SERVER_DATA ? SERVER_DATA.products : window.PRODUCTS;
+    const rawReviews = SERVER_DATA ? SERVER_DATA.reviews : window.REVIEWS;
+    if (!Array.isArray(rawProducts)) {
       console.error("[OddBox] data/products.js did not load or has a typo (missing comma, quote or bracket?).");
     }
-    if (!Array.isArray(window.REVIEWS)) {
+    if (!Array.isArray(rawReviews)) {
       console.error("[OddBox] data/reviews.js did not load or has a typo (missing comma, quote or bracket?).");
     }
 
     const usedIds = {};
-    state.products = (Array.isArray(window.PRODUCTS) ? window.PRODUCTS : [])
+    state.products = (Array.isArray(rawProducts) ? rawProducts : [])
       .map(normalizeProduct)
       .filter(Boolean)
       .map((p) => {
@@ -298,13 +317,13 @@
         usedIds[id] = true;
         p.id = id;
         return p;
-      })
-      .sort(newestFirst);
+      });
+    if (!SERVER_DATA) state.products.sort(newestFirst); // the database list is already in the chosen order
 
     state.productsById = {};
     state.products.forEach((p) => { state.productsById[p.id] = p; });
 
-    state.reviews = (Array.isArray(window.REVIEWS) ? window.REVIEWS : [])
+    state.reviews = (Array.isArray(rawReviews) ? rawReviews : [])
       .map(normalizeReview)
       .filter(Boolean)
       .sort(newestFirst);
@@ -428,11 +447,17 @@
   }
   const phoneLabel = () => ltr(str(CONFIG.phoneDisplay) || str(CONFIG.phoneNumber));
 
-  /** Shareable link that opens a product directly (keeps the current language). */
+  /**
+   * Shareable link that opens a product directly (keeps the current language).
+   * On oddboxjo.com: https://oddboxjo.com/p/<id> – shows the product's own photo in link previews.
+   */
   function productUrl(p) {
-    const base = location.href.split(/[?#]/)[0];
     const langs = availableLanguages();
     const langPart = langs.length > 1 && state.lang !== (CONFIG.defaultLanguage || langs[0]) ? "?lang=" + state.lang : "";
+    if (SERVER_DATA && /^https?:$/.test(location.protocol)) {
+      return location.origin + "/p/" + encodeURIComponent(p.id) + langPart;
+    }
+    const base = location.href.split(/[?#]/)[0];
     return base + langPart + "#product=" + encodeURIComponent(p.id);
   }
 
@@ -821,6 +846,14 @@
     }
   }
 
+  function renderAnnouncement() {
+    const el = $("#announcement");
+    if (!el) return;
+    const msg = str(t("announcement"));
+    el.hidden = !msg;
+    el.textContent = msg;
+  }
+
   function renderSampleBanner() {
     const hasSamples = state.products.some((p) => p.sample) || state.reviews.some((r) => r.sample);
     const banner = $("#sample-banner");
@@ -839,6 +872,7 @@
     renderSteps();
     renderFaq();
     renderFooter();
+    renderAnnouncement();
     renderSampleBanner();
     document.title = pageTitle();
   }
@@ -1204,6 +1238,13 @@
     setLanguage(langs.indexOf(fromHtml) > -1 ? fromHtml : fallback, false);
 
     loadData();
+
+    // A shared link like oddboxjo.com/p/balance-bike → open that product on the normal page.
+    const sharedPath = /^\/p\/([^/]+)\/?$/.exec(location.pathname);
+    if (sharedPath) {
+      try { history.replaceState(null, "", "/" + location.search + "#product=" + sharedPath[1]); } catch (e) { /* ignore */ }
+    }
+
     renderAll();
 
     // Language button

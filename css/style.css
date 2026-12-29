@@ -141,6 +141,17 @@ html[lang="ar"] h1, html[lang="ar"] h2, html[lang="ar"] h3 { letter-spacing: 0; 
   text-align: center;
 }
 
+.announcement {
+  padding: 8px var(--gutter);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: .85rem;
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: center;
+  white-space: pre-line;
+}
+
 .noscript { padding: 24px var(--gutter); text-align: center; font-weight: 700; }
 
 /* 3. BUTTONS, CHIPS, BADGES, STARS ---------------------------------------- */
@@ -1070,3 +1081,16 @@ html[lang="ar"] .pm-cat { letter-spacing: 0; font-size: .82rem; }
   .product-media img { position: absolute; top: 0; left: 0; }
   .review-photo img { height: 220px; }
 }
+
+/* 404 page ------------------------------------------------------------------ */
+.not-found {
+  display: grid;
+  min-height: 100vh;
+  place-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+.not-found .logo-img { width: 220px; height: auto; margin: 0 auto 8px; }
+.not-found h1 { margin: 0; font-family: var(--font-heading); font-size: 2rem; }
+.not-found p { margin: 0; color: var(--color-muted); }

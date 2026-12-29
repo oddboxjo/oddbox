@@ -3,6 +3,10 @@
    ---------------------------------------------------------------------
    This is the ONE file for contact details, texts, FAQ and policies.
 
+   ★ On oddboxjo.com you now change all of this in the admin page
+     (oddboxjo.com/admin → "Site & texts"). This file is only the starting
+     point and a backup; changes here don't show once the admin page is in use.
+
    HOW TO EDIT (on github.com):
      open this file → click the pencil icon ✏️ → change the text between
      the quotes → click "Commit changes". The site updates in ~1 minute.
@@ -68,6 +72,8 @@ window.ODDBOX_CONFIG = {
       // ---------- Hero (top of the page) ----------
       tagline: "Trending finds you won’t see anywhere else",     // ✏️
       heroLine: "We’re often the first to bring the internet’s favourite products to Jordan.", // ✏️
+      metaDescription: "",                                       // description for Google & link previews ("" = use heroLine)
+      announcement: "",                                          // short message at the very top, e.g. "Free delivery this week!" ("" = hidden)
 
       // ---------- Trust bar ----------
       deliveryTitle: "Delivery all over Jordan",
@@ -209,6 +215,8 @@ window.ODDBOX_CONFIG = {
       // ---------- Hero ----------
       tagline: "منتجات رائجة لن تجدها في أي مكان آخر",            // ✏️
       heroLine: "غالباً نكون أول من يُحضر المنتجات الأكثر رواجاً على الإنترنت إلى الأردن.", // ✏️
+      metaDescription: "",
+      announcement: "",
 
       // ---------- Trust bar ----------
       deliveryTitle: "توصيل لجميع مناطق الأردن",

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0A0A0B">
+  <title>OddBox admin</title>
+  <link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/admin/admin.css">
+  <!-- The default texts (used for anything not changed in the admin page yet) -->
+  <script defer src="/data/config.js"></script>
+  <script defer src="/admin/admin.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="/admin/">OddBox <span>admin</span></a>
+    <span class="who" id="who"></span>
+    <nav class="bar-links">
+      <a class="btn btn-ghost btn-sm" href="/" target="_blank" rel="noopener">View shop</a>
+      <a class="btn btn-ghost btn-sm" href="/cdn-cgi/access/logout">Sign out</a>
+    </nav>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="Sections" hidden>
+    <button type="button" class="tab" data-tab="products">Products</button>
+    <button type="button" class="tab" data-tab="reviews">Reviews</button>
+    <button type="button" class="tab" data-tab="site">Site &amp; texts</button>
+  </nav>
+
+  <div class="notice" id="notice" hidden></div>
+
+  <main id="app" class="app">
+    <p class="loading">Loading…</p>
+  </main>
+
+  <noscript><p class="notice">The admin page needs JavaScript.</p></noscript>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

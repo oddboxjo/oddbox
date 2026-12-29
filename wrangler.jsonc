@@ -1,0 +1,35 @@
+// =====================================================================
+// OddBox – Cloudflare Worker settings (read by Cloudflare on every update)
+// See README → "Admin page & database". The only value you may need to
+// change is database_id (copy it from Cloudflare → Storage & databases → D1).
+// =====================================================================
+{
+  "name": "oddbox",                       // must match the Worker's name in Cloudflare
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+
+  // The site is only reachable on oddboxjo.com (no extra *.workers.dev address).
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // The website files (index.html, css, js, images…). Files listed in .assetsignore are NOT published.
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    // Addresses handled by the Worker code; everything else is served straight from the files.
+    "run_worker_first": ["/", "/index.html", "/p/*", "/media/*", "/api/*", "/admin", "/admin/*", "/sitemap.xml", "/robots.txt"]
+  },
+
+  // Database for products, reviews and texts
+  "d1_databases": [
+    { "binding": "DB", "database_name": "oddbox-db", "database_id": "b51b3f85-48db-40b7-a94f-fbf47475cc6d" }
+  ],
+
+  // Private storage for uploaded photos and videos
+  "r2_buckets": [
+    { "binding": "MEDIA", "bucket_name": "oddbox-media" }
+  ],
+
+  "observability": { "enabled": true }
+}
