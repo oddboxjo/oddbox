@@ -236,3 +236,16 @@ details.group[open] > summary { margin-bottom: 12px; }
 .thumb-link { display: block; align-self: start; }
 .row-actions.is-stacked { flex-wrap: wrap; }
 .media-grid .media-item:not(.is-wide) .cover-tag { top: auto; bottom: 50px; }
+
+/* Drag to reorder photos & videos */
+.media-grid { -webkit-user-select: none; user-select: none; }
+.media-grid .media-item:not(.is-wide) { cursor: grab; -webkit-touch-callout: none; }
+.media-grid .media-item img { -webkit-user-drag: none; pointer-events: none; }
+.media-item.is-dragging { opacity: .3; outline: 2px dashed var(--primary); outline-offset: 2px; }
+.media-grid.is-sorting, .media-grid.is-sorting .media-item { cursor: grabbing; }
+.drag-ghost {
+  position: fixed !important; top: 0; left: 0; z-index: 1000;
+  pointer-events: none; opacity: .95;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .65); outline: 2px solid var(--primary);
+  will-change: transform;
+}

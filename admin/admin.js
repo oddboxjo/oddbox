@@ -517,6 +517,111 @@
     return order;
   }
 
+  /*
+   * Drag to reorder the tiles in `grid` (those matching `selector`).
+   *   Mouse / pen: press on a tile and move.
+   *   Touch: press and hold a tile for a moment, then move (a quick swipe still scrolls the page).
+   * onEnd(from, to) runs after every drag (from === to when nothing changed or it was cancelled).
+   */
+  function makeSortable(grid, selector, onEnd) {
+    const HOLD_MS = 280;
+    let drag = null;
+    const tiles = () => $$(selector, grid);
+
+    grid.addEventListener("pointerdown", (e) => {
+      if (drag || (e.pointerType === "mouse" && e.button !== 0)) return;
+      const el = e.target.closest(selector);
+      if (!el || !grid.contains(el) || e.target.closest("button, a, input, label, select, textarea")) return;
+      drag = { el, id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, from: tiles().indexOf(el), active: false, touch: e.pointerType !== "mouse" };
+      if (drag.touch) drag.timer = setTimeout(begin, HOLD_MS);
+      window.addEventListener("pointermove", onMove, { passive: false });
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onCancel);
+      window.addEventListener("keydown", onKey);
+    });
+    // While dragging on a phone, the page must not scroll.
+    grid.addEventListener("touchmove", (e) => { if (drag && drag.active) e.preventDefault(); }, { passive: false });
+    grid.addEventListener("contextmenu", (e) => { if (drag) e.preventDefault(); });
+    grid.addEventListener("dragstart", (e) => e.preventDefault());
+
+    function begin() {
+      if (!drag || drag.active) return;
+      drag.active = true;
+      const r = drag.el.getBoundingClientRect();
+      drag.dx = drag.x0 - r.left;
+      drag.dy = drag.y0 - r.top;
+      drag.ghost = drag.el.cloneNode(true);
+      drag.ghost.classList.add("drag-ghost");
+      drag.ghost.setAttribute("aria-hidden", "true");
+      document.body.appendChild(drag.ghost);
+      drag.el.classList.add("is-dragging");
+      grid.classList.add("is-sorting");
+      place();
+      drag.raf = requestAnimationFrame(autoScroll);
+    }
+
+    function place() {
+      drag.ghost.style.transform = "translate(" + (drag.x - drag.dx) + "px, " + (drag.y - drag.dy) + "px) scale(1.06)";
+    }
+
+    function swapUnder() {
+      const hit = document.elementFromPoint(drag.x, drag.y);
+      const over = hit && hit.closest(selector);
+      if (!over || over === drag.el || !grid.contains(over)) return;
+      const list = tiles();
+      if (list.indexOf(drag.el) < list.indexOf(over)) over.after(drag.el);
+      else over.before(drag.el);
+    }
+
+    // Scroll the page when dragging near the top or bottom of the screen.
+    function autoScroll() {
+      if (!drag || !drag.active) return;
+      const edge = 70;
+      const step = drag.y < edge ? -12 : drag.y > window.innerHeight - edge ? 12 : 0;
+      if (step) { window.scrollBy(0, step); swapUnder(); }
+      drag.raf = requestAnimationFrame(autoScroll);
+    }
+
+    function onMove(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      if (!drag.active) {
+        const moved = Math.hypot(drag.x - drag.x0, drag.y - drag.y0);
+        if (drag.touch) { if (moved > 8) finish(false); return; } // a swipe: let the page scroll
+        if (moved < 5) return;
+        begin();
+      }
+      e.preventDefault();
+      place();
+      swapUnder();
+    }
+
+    function onUp(e) { if (drag && e.pointerId === drag.id) finish(true); }
+    function onCancel(e) { if (drag && e.pointerId === drag.id) finish(false); }
+    function onKey(e) { if (drag && e.key === "Escape") { e.preventDefault(); finish(false); } }
+
+    function finish(keep) {
+      const d = drag;
+      drag = null;
+      clearTimeout(d.timer);
+      cancelAnimationFrame(d.raf);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("keydown", onKey);
+      if (!d.active) return; // just a tap or click
+      d.ghost.remove();
+      d.el.classList.remove("is-dragging");
+      grid.classList.remove("is-sorting");
+      // Swallow the click that some browsers send right after a drag.
+      const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      window.addEventListener("click", stop, true);
+      setTimeout(() => window.removeEventListener("click", stop, true), 60);
+      onEnd(d.from, keep ? tiles().indexOf(d.el) : d.from);
+    }
+  }
+
   /** Photos and videos of a product in one list: reorder, remove, add. */
   function mediaEditor(draft) {
     const wrap = h("div", { class: "media-grid" });
@@ -535,8 +640,8 @@
       const cover = items.find((r) => !isVideoRef(r));
       fill(wrap, items.map((ref, i) => {
         const video = isVideoRef(ref);
-        return h("figure", { class: "media-item" + (video ? " is-video" : "") },
-          h("img", { src: video ? posterOf(ref) : refUrl(ref, "images/products/"), alt: "", loading: "lazy", onerror: (e) => { e.target.onerror = null; e.target.src = "/images/placeholder.svg"; } }),
+        return h("figure", { class: "media-item" + (video ? " is-video" : ""), "data-ref": ref, title: "Drag to move" },
+          h("img", { src: video ? posterOf(ref) : refUrl(ref, "images/products/"), alt: "", loading: "lazy", draggable: "false", onerror: (e) => { e.target.onerror = null; e.target.src = "/images/placeholder.svg"; } }),
           h("span", { class: "order-tag", text: String(i + 1) }),
           video ? h("span", { class: "cover-tag", text: "▶ Video" }) : ref === cover ? h("span", { class: "cover-tag", text: "Card photo" }) : null,
           h("figcaption", null,
@@ -556,6 +661,14 @@
       markDirty();
       redraw();
     }
+    makeSortable(wrap, ".media-item", (from, to) => {
+      if (from !== to && from > -1 && to > -1) {
+        draft.media.splice(to, 0, draft.media.splice(from, 1)[0]);
+        sync();
+        markDirty();
+      }
+      redraw(); // also puts everything back if the drag was cancelled
+    });
     function remove(i) {
       draft.media.splice(i, 1);
       sync();
@@ -610,7 +723,7 @@
     }
     redraw();
     return h("div", null,
-      h("p", { class: "muted", text: "This is the order customers swipe through – use ◀ ▶ to move photos and videos. The first photo is also the picture on the product card and in link previews. Tall photos (like your posters) look best; photos are made smaller automatically. Videos: MP4, up to " + maxVideoMB + " MB." }),
+      h("p", { class: "muted", text: "This is the order customers swipe through. Drag a tile to move it (on a phone: press and hold, then drag), or use ◀ ▶. The first photo is also the picture on the product card and in link previews. Tall photos (like your posters) look best; photos are made smaller automatically. Videos: MP4, up to " + maxVideoMB + " MB." }),
       wrap, status);
   }
 
