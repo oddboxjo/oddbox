@@ -153,6 +153,7 @@
         <div class="review-grid" id="review-grid"></div>
         <div class="reviews-actions">
           <button class="btn btn-outline" id="reviews-more" type="button" hidden></button>
+          <button class="btn btn-primary" id="write-review" type="button" hidden><span data-i18n="writeReview">Write a review</span></button>
           <a class="btn btn-accent" id="review-form-link" target="_blank" rel="noopener" hidden><span data-i18n="leaveReview">Leave a review</span></a>
         </div>
       </div>
@@ -230,6 +231,17 @@
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
       <div class="modal-body" id="pm-body"></div>
+    </div>
+  </div>
+
+  <!-- ========================= WRITE A REVIEW POPUP ====================== -->
+  <div class="layer modal review-modal" id="review-modal" hidden>
+    <div class="layer-backdrop" data-close></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="rf-title" tabindex="-1">
+      <button class="icon-btn modal-close" type="button" data-close data-i18n-aria="close">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div class="modal-body" id="rf-body"></div>
     </div>
   </div>
 

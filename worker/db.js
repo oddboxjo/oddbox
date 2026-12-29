@@ -31,6 +31,18 @@ const MIGRATIONS = [
     `CREATE TABLE IF NOT EXISTS meta (
        key TEXT PRIMARY KEY,
        value TEXT NOT NULL)`
+  ],
+  // 2: reviews sent by customers through the shop (waiting for approval),
+  //    and a daily counter per visitor (a scrambled code, never the real IP address).
+  [
+    `CREATE TABLE IF NOT EXISTS submissions (
+       id TEXT PRIMARY KEY,
+       data TEXT NOT NULL,
+       created_at TEXT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS review_limits (
+       key TEXT PRIMARY KEY,
+       day TEXT NOT NULL,
+       count INTEGER NOT NULL)`
   ]
 ];
 
@@ -88,17 +100,19 @@ function publicItem(row) {
 }
 
 export async function adminData(db) {
-  const [products, reviews, settings, init] = await db.batch([
+  const [products, reviews, settings, init, submissions] = await db.batch([
     db.prepare(`SELECT id, data, published, position, updated_at FROM products ${PRODUCT_ORDER}`),
     db.prepare(`SELECT id, data, published, position, updated_at FROM reviews ${REVIEW_ORDER}`),
     db.prepare("SELECT data FROM settings WHERE key = 'site'"),
-    db.prepare("SELECT value FROM meta WHERE key = 'initialized'")
+    db.prepare("SELECT value FROM meta WHERE key = 'initialized'"),
+    db.prepare("SELECT id, data, created_at FROM submissions ORDER BY created_at DESC")
   ]);
   return {
     initialized: init.results.length > 0,
     settings: settings.results.length ? JSON.parse(settings.results[0].data) : null,
     products: products.results.map(parse),
-    reviews: reviews.results.map(parse)
+    reviews: reviews.results.map(parse),
+    submissions: submissions.results.map(parseSubmission)
   };
 }
 
@@ -213,6 +227,44 @@ export async function unusedMedia(db, refs) {
     if (!hit) unused.push(ref);
   }
   return unused;
+}
+
+/* ------------------- Reviews sent by customers ------------------------ */
+const parseSubmission = (row) => ({ id: row.id, ...JSON.parse(row.data), createdAt: row.created_at });
+
+export async function countSubmissions(db) {
+  const row = await db.prepare("SELECT COUNT(*) AS n FROM submissions").first();
+  return row ? row.n : 0;
+}
+
+export async function createSubmission(db, data) {
+  const id = randomId("s-");
+  await db.prepare("INSERT INTO submissions (id, data, created_at) VALUES (?, ?, ?)").bind(id, JSON.stringify(data), now()).run();
+  return id;
+}
+
+export async function getSubmission(db, id) {
+  const row = await db.prepare("SELECT id, data, created_at FROM submissions WHERE id = ?").bind(id).first();
+  return row ? parseSubmission(row) : null;
+}
+
+export async function deleteSubmission(db, id) {
+  const res = await db.prepare("DELETE FROM submissions WHERE id = ?").bind(id).run();
+  return res.meta.changes > 0;
+}
+
+/** How many reviews this visitor sent today. */
+export async function sentToday(db, key, day) {
+  const row = await db.prepare("SELECT count FROM review_limits WHERE key = ? AND day = ?").bind(key, day).first();
+  return row ? row.count : 0;
+}
+
+/** Count one more review for this visitor, and forget counters older than yesterday. */
+export async function countSent(db, key, day, yesterday) {
+  await db.batch([
+    db.prepare("INSERT INTO review_limits (key, day, count) VALUES (?, ?, 1) ON CONFLICT(key) DO UPDATE SET count = count + 1").bind(key, day),
+    db.prepare("DELETE FROM review_limits WHERE day < ?").bind(yesterday)
+  ]);
 }
 
 export { mediaRefsIn };

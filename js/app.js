@@ -23,6 +23,7 @@
     10. Popups (layers) – focus trap, Esc to close, background lock
     11. Product details popup & photo gallery
     12. Photo lightbox
+    12b. "Write a review" form
     13. Share links – #product=<id>
     14. Floating button, toast messages, copy to clipboard
     15. Start
@@ -48,6 +49,8 @@
   const TEXTS = CONFIG.text || {};
   // Products & reviews from the database (only when the page comes from the oddboxjo.com server).
   const SERVER_DATA = window.ODDBOX_DATA && Array.isArray(window.ODDBOX_DATA.products) ? window.ODDBOX_DATA : null;
+  // Set by the server when customers may send reviews from the shop (switched on in the admin page).
+  const REVIEW_FORM = window.ODDBOX_REVIEW_FORM && typeof window.ODDBOX_REVIEW_FORM.siteKey === "string" ? window.ODDBOX_REVIEW_FORM : null;
 
   if (!window.ODDBOX_CONFIG && !window.ODDBOX_SETTINGS) {
     console.error("[OddBox] data/config.js did not load. Check it for a missing comma, quote or bracket.");
@@ -355,6 +358,10 @@
       price: raw.price,
       images: toList(raw.images).map((s) => imagePath(s, PATHS.products)).filter(Boolean),
       videos: toList(raw.videos).map((s) => imagePath(s, PATHS.videos)).filter(Boolean),
+      // Optional: photos and videos in one chosen order (set in the admin page).
+      media: toList(raw.media).map((s) => (/\.mp4$/i.test(s)
+        ? { type: "video", src: imagePath(s, PATHS.videos) }
+        : { type: "image", src: imagePath(s, PATHS.products) })).filter((m) => m.src),
       badges: badges,
       soldOut: badges.indexOf("sold-out") > -1,
       comingSoon: badges.indexOf("coming-soon") > -1,
@@ -723,8 +730,9 @@
       ]);
     }
 
-    // "Leave a review" button (hidden when no form link is set)
-    const form = safeUrl(CONFIG.reviewFormUrl);
+    // "Write a review" (the shop's own form) – or else a "Leave a review" link to an outside form
+    $("#write-review").hidden = !REVIEW_FORM;
+    const form = REVIEW_FORM ? "" : safeUrl(CONFIG.reviewFormUrl);
     const formLink = $("#review-form-link");
     formLink.hidden = !form;
     if (form) formLink.href = form;
@@ -737,7 +745,7 @@
     const more = $("#reviews-more");
     if (!state.reviews.length) {
       const ig = instagramDmUrl();
-      const formSet = !!safeUrl(CONFIG.reviewFormUrl);
+      const formSet = !!REVIEW_FORM || !!safeUrl(CONFIG.reviewFormUrl);
       fill(grid, h("div", { class: "empty-state" },
         h("p", { text: t("noReviews") }),
         ig && !formSet ? h("a", { class: "btn btn-outline btn-sm", href: ig, target: "_blank", rel: "noopener" }, icon("instagram"), h("span", { text: t("sendReviewDm") })) : null
@@ -921,7 +929,7 @@
   }
 
   function trapFocus(e, root) {
-    const focusable = $$('a[href], button:not([disabled]), summary, [tabindex]:not([tabindex="-1"])', root)
+    const focusable = $$('a[href], button:not([disabled]), summary, input:not([disabled]):not([type="hidden"]):not([tabindex="-1"]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])', root)
       .filter((el) => !el.hidden && el.getClientRects().length > 0);
     if (!focusable.length) { e.preventDefault(); return; }
     const first = focusable[0];
@@ -982,7 +990,7 @@
     const price = formatPrice(p.price);
     const productReviews = reviewsFor(p.id);
     const stats = ratingStats(productReviews);
-    const gallery = buildGallery(p.images, p.videos, name);
+    const gallery = buildGallery(p, name);
     state.gallery = gallery;
 
     // Order buttons change wording for sold-out / coming-soon items.
@@ -1032,22 +1040,29 @@
           h("h3", { id: "pm-reviews-title", text: t("productReviewsTitle") }),
           productReviews.length
             ? h("div", { class: "pm-review-list" }, productReviews.map((r) => reviewCard(r, true)))
-            : h("p", { class: "muted", text: t("noProductReviews") })
+            : h("p", { class: "muted", text: t("noProductReviews") }),
+          REVIEW_FORM ? h("button", { type: "button", class: "btn btn-outline btn-sm pm-write-review", onclick: () => openReviewForm(p.id), text: t("writeReview") }) : null
         )
       )
     );
   }
 
+  /** Order: as chosen in the admin page; otherwise cover photo, then videos, then the other photos. */
+  function galleryItems(p) {
+    if (p.media.length) return p.media.slice();
+    const media = [];
+    if (p.images.length) media.push({ type: "image", src: p.images[0] });
+    p.videos.forEach((src) => media.push({ type: "video", src: src }));
+    p.images.slice(1).forEach((src) => media.push({ type: "image", src: src }));
+    return media;
+  }
+
   /**
    * Swipeable gallery (native scroll-snap) with arrows, dots and keyboard support.
-   * Order: cover photo, then videos, then the other photos.
    * Returns { el, next(), prev() }.
    */
-  function buildGallery(images, videos, name) {
-    const media = [];
-    if (images.length) media.push({ type: "image", src: images[0] });
-    videos.forEach((src) => media.push({ type: "video", src: src }));
-    images.slice(1).forEach((src) => media.push({ type: "image", src: src }));
+  function buildGallery(p, name) {
+    const media = galleryItems(p);
     if (!media.length) media.push({ type: "image", src: "" });
     const total = media.length;
     let photoNumber = 0;
@@ -1113,6 +1128,290 @@
     img.alt = alt || "";
     $("#lightbox-caption").textContent = caption || "";
     openLayer(lb, () => closeLayer(lb));
+  }
+
+  /* ===================================================================
+     12b. "WRITE A REVIEW" FORM
+     Sends to /api/reviews. Nothing appears on the shop until it's
+     approved in the admin page. Cloudflare Turnstile (the "are you
+     human" check) is only loaded when the form is opened.
+     =================================================================== */
+  const TURNSTILE_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+  const REVIEW_ERRORS = {
+    "need-rating": "reviewFormNeedRating",
+    "need-text": "reviewFormNeedText",
+    "photo-too-big": "reviewFormErrorPhoto",
+    "photo-type": "reviewFormErrorPhoto",
+    "too-many": "reviewFormErrorLimit",
+    "check-failed": "reviewFormErrorCheck",
+    "check-unavailable": "reviewFormErrorCheck",
+    "reviews-off": "reviewFormErrorOff",
+    "busy": "reviewFormErrorOff"
+  };
+  const review = { rating: 0, text: "", name: "", productId: "", photo: null, photoUrl: "", sending: false };
+  const human = { loading: null, widget: null, token: "", waiting: [], failed: false };
+
+  function loadTurnstile() {
+    if (window.turnstile) return Promise.resolve(window.turnstile);
+    if (!human.loading) {
+      human.loading = new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = TURNSTILE_SRC;
+        s.onload = () => (window.turnstile ? resolve(window.turnstile) : reject(new Error("turnstile")));
+        s.onerror = () => { human.loading = null; reject(new Error("turnstile")); };
+        document.head.appendChild(s);
+      });
+    }
+    return human.loading;
+  }
+
+  function gotToken(value) {
+    human.token = value || "";
+    human.waiting.splice(0).forEach((fn) => fn(human.token));
+  }
+
+  /** The check usually finishes on its own while the customer types. */
+  function waitForToken(ms) {
+    if (human.token || human.failed) return Promise.resolve(human.token);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        human.waiting = human.waiting.filter((fn) => fn !== done);
+        resolve("");
+      }, ms);
+      function done(tok) { clearTimeout(timer); resolve(tok); }
+      human.waiting.push(done);
+    });
+  }
+
+  function startHumanCheck(box) {
+    human.token = "";
+    human.failed = false;
+    loadTurnstile().then((ts) => {
+      if (!document.contains(box)) return;
+      if (human.widget != null) { try { ts.remove(human.widget); } catch (e) { /* already gone */ } }
+      human.widget = ts.render(box, {
+        sitekey: REVIEW_FORM.siteKey,
+        action: "review",
+        theme: "dark",
+        size: "flexible",
+        appearance: "interaction-only", // only visible if Cloudflare needs the customer to tick a box
+        language: state.lang,
+        callback: gotToken,
+        "expired-callback": () => { human.token = ""; },
+        "error-callback": () => { gotToken(""); }
+      });
+    }).catch(() => { human.failed = true; gotToken(""); }); // blocked or offline
+  }
+
+  function resetHumanCheck() {
+    human.token = "";
+    if (window.turnstile && human.widget != null) { try { window.turnstile.reset(human.widget); } catch (e) { /* ignore */ } }
+  }
+
+  /** Shrink and re-save the photo as JPEG – this also removes hidden data like the GPS location. */
+  async function preparePhoto(file) {
+    let src = null;
+    if (window.createImageBitmap) {
+      try { src = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { src = null; }
+    }
+    if (!src) {
+      const url = URL.createObjectURL(file);
+      try {
+        src = new Image();
+        src.src = url;
+        await src.decode();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      }
+    }
+    const w = src.width || src.naturalWidth;
+    const hgt = src.height || src.naturalHeight;
+    if (!w || !hgt) throw new Error("photo");
+    const scale = Math.min(1, 1600 / Math.max(w, hgt));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(hgt * scale));
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+    if (src.close) src.close();
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("photo"))), "image/jpeg", 0.82);
+    });
+  }
+
+  function setReviewPhoto(blob) {
+    if (review.photoUrl) URL.revokeObjectURL(review.photoUrl);
+    review.photo = blob;
+    review.photoUrl = blob ? URL.createObjectURL(blob) : "";
+  }
+
+  function resetReview() {
+    setReviewPhoto(null);
+    review.rating = 0;
+    review.text = "";
+    review.name = "";
+    review.productId = "";
+  }
+
+  function openReviewForm(productId) {
+    if (!REVIEW_FORM) return;
+    if (productId) review.productId = productId;
+    const modal = $("#review-modal");
+    fill($("#rf-body"), reviewFormView());
+    if (!isOpen(modal)) openLayer(modal, closeReviewForm);
+  }
+
+  function closeReviewForm() {
+    if (review.sending) return;
+    closeLayer($("#review-modal"));
+  }
+
+  function reviewFormView() {
+    const status = h("p", { class: "rf-status", role: "status", "aria-live": "polite" });
+    const say = (key) => { status.textContent = key ? t(key) : ""; status.classList.toggle("is-error", !!key); };
+
+    // Stars
+    const starInputs = [];
+    const starRow = h("div", { class: "rf-stars" }, [1, 2, 3, 4, 5].map((n) => {
+      const input = h("input", { type: "radio", name: "rf-rating", value: n, checked: review.rating === n, "aria-label": t("reviewFormStar", { n: n }) });
+      input.addEventListener("change", () => { review.rating = n; paintStars(); say(""); });
+      starInputs.push(input);
+      return h("label", { class: "rf-star" }, input, h("span", { "aria-hidden": "true", text: "★" }));
+    }));
+    function paintStars() {
+      starInputs.forEach((input, i) => input.parentNode.classList.toggle("is-on", i < review.rating));
+    }
+    paintStars();
+
+    // Product
+    const product = h("select", { id: "rf-product", class: "rf-input" },
+      h("option", { value: "", text: t("reviewFormProductNone") }),
+      state.products.map((p) => h("option", { value: p.id, selected: review.productId === p.id, text: loc(p, "name") }))
+    );
+    product.addEventListener("change", () => { review.productId = product.value; });
+
+    // Text & name
+    const text = h("textarea", { id: "rf-text", class: "rf-input", rows: 4, maxlength: 1000, dir: "auto", placeholder: t("reviewFormTextPlaceholder") });
+    text.value = review.text;
+    text.addEventListener("input", () => { review.text = text.value; });
+    const name = h("input", { id: "rf-name", class: "rf-input", type: "text", maxlength: 40, dir: "auto", autocomplete: "given-name", "aria-describedby": "rf-name-hint" });
+    name.value = review.name;
+    name.addEventListener("input", () => { review.name = name.value; });
+
+    // Photo
+    const photoBox = h("div", { class: "rf-photo" });
+    function drawPhoto() {
+      const input = h("input", { type: "file", accept: "image/*", class: "visually-hidden", "aria-describedby": "rf-photo-hint" });
+      input.addEventListener("change", async () => {
+        const file = input.files && input.files[0];
+        input.value = "";
+        if (!file) return;
+        try {
+          setReviewPhoto(await preparePhoto(file));
+          say("");
+        } catch (e) {
+          setReviewPhoto(null);
+          say("reviewFormErrorPhoto");
+        }
+        drawPhoto();
+      });
+      fill(photoBox, review.photo
+        ? [h("img", { src: review.photoUrl, alt: "" }),
+          h("button", { type: "button", class: "btn btn-outline btn-sm", onclick: () => { setReviewPhoto(null); drawPhoto(); }, text: t("reviewFormPhotoRemove") })]
+        : [h("label", { class: "btn btn-outline btn-sm rf-photo-add" }, input, icon("camera"), h("span", { text: t("reviewFormPhoto") }))]);
+    }
+    drawPhoto();
+
+    // Hidden from people (robots fill it in)
+    const trap = h("input", { type: "text", name: "website", tabindex: "-1", autocomplete: "off" });
+    const humanBox = h("div", { class: "rf-turnstile" });
+    const send = h("button", { type: "submit", class: "btn btn-primary btn-block", text: t("reviewFormSend") });
+
+    const form = h("form", { class: "rf-form", novalidate: true },
+      h("fieldset", { class: "rf-field" }, h("legend", { text: t("reviewFormRating") }), starRow),
+      h("div", { class: "rf-field" }, h("label", { for: "rf-text", text: t("reviewFormText") }), text),
+      state.products.length ? h("div", { class: "rf-field" }, h("label", { for: "rf-product", text: t("reviewFormProduct") }), product) : null,
+      h("div", { class: "rf-field" },
+        h("label", { for: "rf-name", text: t("reviewFormName") }), name,
+        h("small", { id: "rf-name-hint", class: "rf-hint", text: t("reviewFormNameHint") })
+      ),
+      h("div", { class: "rf-field" }, photoBox, h("small", { id: "rf-photo-hint", class: "rf-hint", text: t("reviewFormPhotoHint") })),
+      h("div", { class: "rf-trap", "aria-hidden": "true" }, h("label", null, "Website", trap)),
+      humanBox,
+      h("p", { class: "rf-privacy", text: t("reviewFormPrivacy") }),
+      status,
+      send
+    );
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (review.sending) return;
+      if (!review.rating) { say("reviewFormNeedRating"); starInputs[4].focus(); return; }
+      if (str(review.text).length < 2) { say("reviewFormNeedText"); text.focus(); return; }
+
+      review.sending = true;
+      send.disabled = true;
+      say("");
+      send.textContent = t("reviewFormChecking");
+      const token = await waitForToken(30000);
+      if (!token) {
+        review.sending = false;
+        send.disabled = false;
+        send.textContent = t("reviewFormSend");
+        say("reviewFormErrorCheck");
+        resetHumanCheck();
+        return;
+      }
+
+      send.textContent = t("reviewFormSending");
+      const body = new FormData();
+      body.append("rating", String(review.rating));
+      body.append("text", review.text);
+      body.append("name", review.name);
+      body.append("productId", review.productId);
+      body.append("website", trap.value);
+      body.append("token", token);
+      if (review.photo) body.append("photo", review.photo, "photo.jpg");
+
+      let code = "";
+      try {
+        const res = await fetch("/api/reviews", { method: "POST", body: body, credentials: "same-origin" });
+        if (!res.ok) {
+          let out = null;
+          try { out = await res.json(); } catch (err) { /* not JSON */ }
+          code = (out && out.error) || "error";
+        }
+      } catch (err) {
+        code = "error";
+      }
+      review.sending = false;
+      resetHumanCheck(); // each check can only be used once
+
+      if (!code) {
+        resetReview();
+        fill($("#rf-body"), h("div", { class: "rf-done" },
+          h("p", { class: "rf-done-icon", "aria-hidden": "true", text: "★" }),
+          h("h2", { id: "rf-title", text: t("reviewFormThanksTitle") }),
+          h("p", { class: "muted", text: t("reviewFormThanks") }),
+          h("button", { type: "button", class: "btn btn-primary", "data-close": true, text: t("close") })
+        ));
+        $("#review-modal [role=dialog]").focus({ preventScroll: true });
+        return;
+      }
+      send.disabled = false;
+      send.textContent = t("reviewFormSend");
+      say(REVIEW_ERRORS[code] || "reviewFormError");
+    });
+
+    startHumanCheck(humanBox);
+
+    return h("div", { class: "rf" },
+      h("h2", { id: "rf-title", text: t("reviewFormTitle") }),
+      h("p", { class: "muted rf-intro", text: t("reviewFormIntro") }),
+      form
+    );
   }
 
   /* ===================================================================
@@ -1261,6 +1560,9 @@
       const firstNew = $("#review-grid").children[before];
       if (firstNew) { firstNew.setAttribute("tabindex", "-1"); firstNew.focus({ preventScroll: true }); }
     });
+
+    // "Write a review"
+    $("#write-review").addEventListener("click", () => openReviewForm(""));
 
     // Popups: close buttons / backdrop
     $$(".layer").forEach((layer) => {

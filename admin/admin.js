@@ -19,9 +19,9 @@
   ];
 
   const state = {
-    data: null, // { initialized, settings, products, reviews, email, storage, limits }
+    data: null, // { initialized, settings, products, reviews, submissions, reviewForm, email, storage, limits }
     tab: "products",
-    editor: null, // { kind, draft, isNew, original }
+    editor: null, // { kind, draft, isNew, original, submission }
     dirty: false
   };
   const pendingUploads = new Set(); // uploaded but not saved yet (deleted again on cancel)
@@ -147,6 +147,7 @@
   function refUrl(ref, folder) {
     ref = str(ref).replace(/^\.?\/+/, "");
     if (!ref) return "";
+    if (ref.indexOf("pending/") === 0) return "/api/admin/" + ref; // a customer's photo waiting for approval
     return "/" + (ref.indexOf("/") === -1 ? folder + ref : ref);
   }
   const posterOf = (videoRef) => refUrl(str(videoRef).replace(/\.[a-z0-9]+$/i, ".jpg"), "videos/");
@@ -322,6 +323,8 @@
     }
     tabs.hidden = false;
     $$(".tab").forEach((b) => b.setAttribute("aria-current", b.getAttribute("data-tab") === state.tab ? "page" : "false"));
+    const waiting = (state.data.submissions || []).length;
+    $('.tab[data-tab="reviews"]').textContent = waiting ? "Reviews (" + waiting + " new)" : "Reviews";
     try { history.replaceState(null, "", "#" + state.tab); } catch (e) { /* ignore */ }
     if (state.tab === "reviews") renderReviewList();
     else if (state.tab === "site") renderSite();
@@ -419,9 +422,10 @@
     };
   }
 
-  function openEditor(kind, item) {
-    const isNew = !item;
-    state.editor = { kind, isNew, original: item, draft: isNew ? (kind === "product" ? emptyProduct() : emptyReview()) : clone(item) };
+  function openEditor(kind, item, submission) {
+    const isNew = !item || !!submission;
+    const draft = submission ? reviewFromSubmission(submission) : isNew ? (kind === "product" ? emptyProduct() : emptyReview()) : clone(item);
+    state.editor = { kind, isNew, original: submission ? null : item, submission: submission || null, draft };
     state.dirty = false;
     $("#tabs").hidden = true;
     try { history.pushState({ adminEditor: true }, "", location.hash || "#" + state.tab); } catch (e) { /* ignore */ }
@@ -501,54 +505,81 @@
     );
   }
 
-  /** Photos (or videos) of a product: reorder, remove, add. */
-  function mediaEditor(draft, key, kind) {
+  const isVideoRef = (ref) => /\.mp4$/i.test(str(ref));
+
+  /** The order customers swipe through. Older products: cover photo, then videos, then the other photos. */
+  function mediaOrder(d) {
+    const images = (d.images || []).slice();
+    const videos = (d.videos || []).slice();
+    const saved = (Array.isArray(d.media) ? d.media : []).filter((r) => images.indexOf(r) > -1 || videos.indexOf(r) > -1);
+    const order = saved.length ? saved : images.slice(0, 1).concat(videos, images.slice(1));
+    images.concat(videos).forEach((r) => { if (order.indexOf(r) < 0) order.push(r); });
+    return order;
+  }
+
+  /** Photos and videos of a product in one list: reorder, remove, add. */
+  function mediaEditor(draft) {
     const wrap = h("div", { class: "media-grid" });
     const status = h("p", { class: "upload-status muted", role: "status" });
-    const isVideo = kind === "video";
+    draft.media = mediaOrder(draft);
+    const maxVideoMB = (state.data.limits && state.data.limits.videoMB) || 60;
+
+    function sync() {
+      draft.images = draft.media.filter((r) => !isVideoRef(r));
+      draft.videos = draft.media.filter(isVideoRef);
+    }
+    sync();
 
     function redraw() {
-      const items = draft[key] || [];
-      fill(wrap, items.map((ref, i) =>
-        h("figure", { class: "media-item" + (isVideo ? " is-video" : "") },
-          h("img", { src: isVideo ? posterOf(ref) : refUrl(ref, "images/products/"), alt: "", loading: "lazy", onerror: (e) => { e.target.src = "/images/placeholder.svg"; } }),
-          !isVideo && i === 0 ? h("span", { class: "cover-tag", text: "Cover" }) : null,
-          isVideo ? h("span", { class: "cover-tag", text: "▶ Video" }) : null,
+      const items = draft.media;
+      const cover = items.find((r) => !isVideoRef(r));
+      fill(wrap, items.map((ref, i) => {
+        const video = isVideoRef(ref);
+        return h("figure", { class: "media-item" + (video ? " is-video" : "") },
+          h("img", { src: video ? posterOf(ref) : refUrl(ref, "images/products/"), alt: "", loading: "lazy", onerror: (e) => { e.target.onerror = null; e.target.src = "/images/placeholder.svg"; } }),
+          h("span", { class: "order-tag", text: String(i + 1) }),
+          video ? h("span", { class: "cover-tag", text: "▶ Video" }) : ref === cover ? h("span", { class: "cover-tag", text: "Card photo" }) : null,
           h("figcaption", null,
-            !isVideo ? h("button", { type: "button", class: "icon-btn", "aria-label": "Move earlier", disabled: i === 0, onclick: () => move(i, -1), text: "◀" }) : null,
-            !isVideo ? h("button", { type: "button", class: "icon-btn", "aria-label": "Move later", disabled: i === items.length - 1, onclick: () => move(i, 1), text: "▶" }) : null,
+            h("button", { type: "button", class: "icon-btn", "aria-label": "Move earlier", disabled: i === 0, onclick: () => move(i, -1), text: "◀" }),
+            h("button", { type: "button", class: "icon-btn", "aria-label": "Move later", disabled: i === items.length - 1, onclick: () => move(i, 1), text: "▶" }),
             h("button", { type: "button", class: "icon-btn danger", "aria-label": "Remove", onclick: () => remove(i), text: "✕" })
           )
-        )
-      ).concat(state.data.storage ? [addButton()] : []));
+        );
+      }).concat(state.data.storage ? [addButton(false), addButton(true)] : []));
     }
     function move(i, step) {
-      const items = draft[key];
+      const items = draft.media;
       const j = i + step;
       if (j < 0 || j >= items.length) return;
       items.splice(j, 0, items.splice(i, 1)[0]);
+      sync();
       markDirty();
       redraw();
     }
     function remove(i) {
-      draft[key].splice(i, 1);
+      draft.media.splice(i, 1);
+      sync();
       markDirty();
       redraw();
     }
-    function addButton() {
+    function addButton(isVideo) {
       const input = h("input", {
         type: "file",
         accept: isVideo ? "video/mp4,video/quicktime" : "image/*",
         multiple: !isVideo,
         class: "visually-hidden",
-        onchange: (e) => { handleFiles(Array.prototype.slice.call(e.target.files)); e.target.value = ""; }
+        onchange: (e) => { handleFiles(Array.prototype.slice.call(e.target.files), isVideo); e.target.value = ""; }
       });
       return h("label", { class: "media-add" }, input, h("span", { text: isVideo ? "+ Add video" : "+ Add photos" }));
     }
-    async function handleFiles(files) {
+    async function handleFiles(files, isVideo) {
       for (let n = 0; n < files.length; n++) {
         const file = files[n];
         const label = files.length > 1 ? " (" + (n + 1) + " of " + files.length + ")" : "";
+        if (isVideo ? draft.videos.length >= 6 : draft.images.length >= 20) {
+          toast(isVideo ? "Up to 6 videos per product." : "Up to 20 photos per product.", true);
+          return;
+        }
         try {
           if (isVideo) {
             status.textContent = "Checking video…";
@@ -558,16 +589,17 @@
             status.textContent = "Making the cover picture…";
             const poster = await videoPoster(blob);
             if (poster) await upload(poster, "poster", ref);
-            draft[key].push(ref);
+            draft.media.push(ref);
             status.textContent = poster ? "" : "Video added (no cover picture could be made in this browser).";
           } else {
             status.textContent = "Preparing photo" + label + "…";
             const blob = await preparePhoto(file);
             status.textContent = "Uploading photo" + label + "…";
             const ref = await upload(blob, "image", "", null);
-            draft[key].push(ref);
+            draft.media.push(ref);
             status.textContent = "";
           }
+          sync();
           markDirty();
           redraw();
         } catch (err) {
@@ -577,7 +609,9 @@
       }
     }
     redraw();
-    return h("div", null, wrap, status);
+    return h("div", null,
+      h("p", { class: "muted", text: "This is the order customers swipe through – use ◀ ▶ to move photos and videos. The first photo is also the picture on the product card and in link previews. Tall photos (like your posters) look best; photos are made smaller automatically. Videos: MP4, up to " + maxVideoMB + " MB." }),
+      wrap, status);
   }
 
   function renderProductEditor() {
@@ -638,14 +672,8 @@
       link ? h("p", { class: "muted" }, "Link: ", h("a", { href: link, target: "_blank", rel: "noopener", text: link })) : null,
 
       h("fieldset", { class: "card" },
-        h("legend", { text: "Photos" }),
-        h("p", { class: "muted", text: "The first photo is the cover on the product card. Tall photos (like your posters) look best. Photos are made smaller automatically." }),
-        mediaEditor(d, "images", "image")
-      ),
-      h("fieldset", { class: "card" },
-        h("legend", { text: "Videos (optional)" }),
-        h("p", { class: "muted", text: "MP4 videos, up to " + ((state.data.limits && state.data.limits.videoMB) || 60) + " MB. They show right after the cover photo." }),
-        mediaEditor(d, "videos", "video")
+        h("legend", { text: "Photos & videos" }),
+        mediaEditor(d)
       ),
       h("fieldset", { class: "card" },
         h("legend", { text: "Texts" }),
@@ -686,11 +714,106 @@
     return p ? p.name || p.nameAr : "";
   };
 
+  function reviewFromSubmission(sub) {
+    return { name: str(sub.name), city: "", rating: Number(sub.rating) || 5, text: str(sub.text), date: sub.date || today(), productId: str(sub.productId), photo: str(sub.photo), published: true };
+  }
+
+  /** Phone numbers, @usernames or links – worth a second look before publishing. */
+  const looksPrivate = (value) => /\d[\d\s-]{6,}\d|@[A-Za-z0-9_.]{2,}|https?:\/\/|www\./i.test(str(value));
+
+  async function setReviewForm(on, input) {
+    input.disabled = true;
+    const s = settingsDraft();
+    s.customerReviews = on;
+    try {
+      const result = await api("PUT", "/api/admin/settings", { settings: s });
+      state.data.settings = result.settings;
+      toast(on ? "The review form is on." : "The review form is off.");
+    } catch (err) {
+      input.checked = !on;
+      toast(err.message, true);
+    }
+    input.disabled = false;
+  }
+
+  function reviewFormCard() {
+    const rf = state.data.reviewForm || {};
+    const ready = !!rf.ready && !!state.data.storage;
+    const on = !(state.data.settings && state.data.settings.customerReviews === false);
+    const input = h("input", { type: "checkbox", checked: on, disabled: !ready, onchange: (e) => setReviewForm(e.target.checked, e.target) });
+    return h("div", { class: "card" },
+      h("strong", { text: "“Write a review” form on the shop" }),
+      h("label", { class: "check" }, input, h("span", { text: "Let customers send reviews from the website" })),
+      !rf.ready
+        ? h("p", { class: "warn", text: "Not set up yet: add the two Turnstile secrets in Cloudflare (README → “Customer reviews”). Until then the shop shows the Instagram / form button instead." })
+        : !state.data.storage
+          ? h("p", { class: "warn", text: "Needs the photo storage (R2 bucket) connected." })
+          : h("p", { class: "muted", text: "Sent reviews wait below until you publish them – nothing shows on the shop by itself. Each visitor can send up to " + rf.perDay + " a day." })
+    );
+  }
+
+  async function publishWaiting(sub, btn) {
+    btn.disabled = true;
+    try {
+      await api("POST", "/api/admin/submissions/" + encodeURIComponent(sub.id) + "/publish", {});
+      state.data = await api("GET", "/api/admin/state");
+      toast("Published on the shop.");
+      render("reviews");
+    } catch (err) {
+      btn.disabled = false;
+      toast(err.message, true);
+    }
+  }
+
+  async function deleteWaiting(sub) {
+    if (!confirm("Delete this review? It won’t be shown on the shop.")) return false;
+    try {
+      await api("DELETE", "/api/admin/submissions/" + encodeURIComponent(sub.id));
+      state.data.submissions = (state.data.submissions || []).filter((x) => x.id !== sub.id);
+      toast("Deleted.");
+      return true;
+    } catch (err) {
+      toast(err.message, true);
+      return false;
+    }
+  }
+
+  function waitingList() {
+    const subs = state.data.submissions || [];
+    if (!subs.length) return null;
+    return h("section", { class: "waiting" },
+      h("h2", { text: "Waiting for approval (" + subs.length + ")" }),
+      h("p", { class: "muted", text: "Before publishing, check for phone numbers, addresses, or other people’s names and faces. “Edit first” lets you fix the text, remove the photo or add a city." }),
+      h("ul", { class: "rows" }, subs.map((sub) => h("li", { class: "row is-waiting" },
+        sub.photo
+          ? h("a", { class: "thumb-link", href: refUrl(sub.photo), target: "_blank", rel: "noopener", "aria-label": "Open the photo" }, h("img", { class: "thumb", src: refUrl(sub.photo), alt: "", loading: "lazy", width: 64, height: 64 }))
+          : h("span", { class: "thumb thumb-empty", text: "“" }),
+        h("div", { class: "row-main" },
+          h("strong", { class: "row-title", dir: "auto", text: sub.name || "(no name – shown as “Customer”)" }),
+          h("span", { class: "row-meta stars", text: starText(sub.rating) + "  sent " + str(sub.createdAt).slice(0, 10) }),
+          h("span", { class: "row-text is-full", dir: "auto", text: sub.text }),
+          h("span", { class: "row-tags" },
+            sub.productId ? h("span", { class: "tag", text: productName(sub.productId) || sub.productId }) : null,
+            sub.photo ? h("span", { class: "tag", text: "Photo" }) : null,
+            looksPrivate(sub.text + " " + sub.name) ? h("span", { class: "tag tag-warn", text: "⚠ May contain a phone number or link" }) : null
+          )
+        ),
+        h("div", { class: "row-actions is-stacked" },
+          h("button", { type: "button", class: "btn btn-sm btn-primary", onclick: (e) => publishWaiting(sub, e.currentTarget), text: "Publish" }),
+          h("button", { type: "button", class: "btn btn-sm", onclick: () => openEditor("review", null, sub), text: "Edit first" }),
+          h("button", { type: "button", class: "btn btn-sm btn-danger", onclick: async () => { if (await deleteWaiting(sub)) render("reviews"); }, text: "Delete" })
+        )
+      )))
+    );
+  }
+
   function renderReviewList() {
     const reviews = state.data.reviews;
     fill($("#app"), h("section", null,
+      reviewFormCard(),
+      waitingList(),
       h("div", { class: "section-head" },
-        h("h1", { text: "Reviews (" + reviews.length + ")" }),
+        h("h1", { text: "Reviews on the shop (" + reviews.length + ")" }),
         h("button", { type: "button", class: "btn btn-primary", onclick: () => openEditor("review", null), text: "+ Add review" })
       ),
       h("p", { class: "muted", text: "Newest first (by the review date)." }),
@@ -708,7 +831,7 @@
           ),
           h("div", { class: "row-actions" }, h("button", { type: "button", class: "btn btn-sm", onclick: () => openEditor("review", r), text: "Edit" }))
         )
-      )) : h("p", { class: "empty", text: "No reviews yet. When a customer sends you a review, tap “+ Add review”." })
+      )) : h("p", { class: "empty", text: "No reviews yet. Customers can send one from the shop, or tap “+ Add review” to add one they sent you on Instagram." })
     ));
   }
 
@@ -748,13 +871,16 @@
     }
     drawPhoto();
 
-    const saveBtn = h("button", { type: "button", class: "btn btn-primary btn-lg", text: ed.isNew ? "Add review" : "Save changes" });
+    const sub = ed.submission;
+    const saveBtn = h("button", { type: "button", class: "btn btn-primary btn-lg", text: sub ? "Publish review" : ed.isNew ? "Add review" : "Save changes" });
     saveBtn.addEventListener("click", async () => {
       saveBtn.disabled = true;
       try {
         const item = Object.assign({}, d);
         delete item.id; delete item.position; delete item.updatedAt;
-        if (ed.isNew) {
+        if (sub) {
+          await api("POST", "/api/admin/submissions/" + encodeURIComponent(sub.id) + "/publish", { item });
+        } else if (ed.isNew) {
           await api("POST", "/api/admin/reviews", { item });
         } else {
           await api("PUT", "/api/admin/reviews/" + encodeURIComponent(ed.original.id), { item });
@@ -762,7 +888,7 @@
         state.data = await api("GET", "/api/admin/state"); // reviews are sorted by date on the server
         pendingUploads.clear();
         state.dirty = false;
-        toast(ed.isNew ? "Review added." : "Saved.");
+        toast(sub ? "Published on the shop." : ed.isNew ? "Review added." : "Saved.");
         closeEditor();
       } catch (err) {
         toast(err.message, true);
@@ -781,7 +907,7 @@
     fill($("#app"), h("section", { class: "editor" },
       h("div", { class: "editor-head" },
         h("button", { type: "button", class: "btn btn-ghost", onclick: closeEditor, text: "← Back" }),
-        h("h1", { text: ed.isNew ? "New review" : "Edit review" })
+        h("h1", { text: sub ? "Check & publish review" : ed.isNew ? "New review" : "Edit review" })
       ),
       h("div", { class: "card tip" },
         h("strong", { text: "Before you post a review" }),
@@ -813,6 +939,16 @@
       ),
       h("div", { class: "card" }, checkbox("Show on the website", d.published !== false, (on) => { d.published = on; })),
       h("div", { class: "save-bar" }, saveBtn, h("button", { type: "button", class: "btn btn-ghost", onclick: closeEditor, text: "Cancel" })),
+      sub ? h("div", { class: "danger-zone" }, h("button", {
+        type: "button",
+        class: "btn btn-danger",
+        text: "Delete this review",
+        onclick: async () => {
+          if (!(await deleteWaiting(sub))) return;
+          state.dirty = false;
+          closeEditor();
+        }
+      })) : null,
       ed.isNew ? null : h("div", { class: "danger-zone" }, h("button", {
         type: "button",
         class: "btn btn-danger",
@@ -846,7 +982,14 @@
     productsTitle: "Title", productsSubtitle: "Line under the title", currency: "Currency", dmForPrice: "Text when there’s no price",
     noProducts: "Text when there are no products",
     reviewsTitle: "Title", reviewsSubtitle: "Line under the title", noReviews: "Text when there are no reviews",
-    leaveReview: "Review form button", sendReviewDm: "“Send review on Instagram” button",
+    leaveReview: "Review form link button (Google Form)", sendReviewDm: "“Send review on Instagram” button", writeReview: "“Write a review” button",
+    reviewFormTitle: "Form title", reviewFormIntro: "Line under the title", reviewFormRating: "Stars – label", reviewFormStar: "Stars – read aloud ({n} = number)",
+    reviewFormProduct: "Product – label", reviewFormProductNone: "Product – empty choice", reviewFormText: "Review – label", reviewFormTextPlaceholder: "Review – example text",
+    reviewFormName: "Name – label", reviewFormNameHint: "Name – hint", reviewFormPhoto: "Photo – button", reviewFormPhotoHint: "Photo – hint", reviewFormPhotoRemove: "Photo – remove button",
+    reviewFormPrivacy: "Privacy note", reviewFormSend: "Send button", reviewFormSending: "While sending", reviewFormChecking: "While checking (robot check)",
+    reviewFormThanksTitle: "Thank you – title", reviewFormThanks: "Thank you – text",
+    reviewFormNeedRating: "Error – no stars", reviewFormNeedText: "Error – no text", reviewFormErrorPhoto: "Error – photo", reviewFormErrorLimit: "Error – too many today",
+    reviewFormErrorCheck: "Error – robot check", reviewFormErrorOff: "Error – form switched off", reviewFormError: "Error – other",
     howToTitle: "Title", howToSubtitle: "Line under the title",
     faqTitle: "Title",
     returnsShort: "Short policy line", rights: "“All rights reserved”", footerCall: "Call link ({phone} = your number)", footerWhatsapp: "WhatsApp link",
@@ -862,7 +1005,8 @@
     { title: "Top of the page", keys: ["tagline", "heroLine", "metaDescription"] },
     { title: "Trust bar", keys: ["deliveryTitle", "deliveryText", "paymentTitle", "paymentText", "realTitle", "realText", "trustNoReviewsTitle", "trustNoReviewsText"] },
     { title: "Products section", keys: ["productsTitle", "productsSubtitle", "currency", "dmForPrice", "noProducts"] },
-    { title: "Reviews section", keys: ["reviewsTitle", "reviewsSubtitle", "noReviews", "leaveReview", "sendReviewDm"] },
+    { title: "Reviews section", keys: ["reviewsTitle", "reviewsSubtitle", "noReviews", "writeReview", "leaveReview", "sendReviewDm"] },
+    { title: "“Write a review” form", help: "The form customers fill in on the shop.", keys: ["reviewFormTitle", "reviewFormIntro", "reviewFormRating", "reviewFormStar", "reviewFormProduct", "reviewFormProductNone", "reviewFormText", "reviewFormTextPlaceholder", "reviewFormName", "reviewFormNameHint", "reviewFormPhoto", "reviewFormPhotoHint", "reviewFormPhotoRemove", "reviewFormPrivacy", "reviewFormSend", "reviewFormSending", "reviewFormChecking", "reviewFormThanksTitle", "reviewFormThanks", "reviewFormNeedRating", "reviewFormNeedText", "reviewFormErrorPhoto", "reviewFormErrorLimit", "reviewFormErrorCheck", "reviewFormErrorOff", "reviewFormError"] },
     { title: "How to order", keys: ["howToTitle", "howToSubtitle"], list: "steps" },
     { title: "Questions (FAQ)", keys: ["faqTitle"], list: "faq" },
     { title: "Footer", keys: ["returnsShort", "rights", "footerCall", "footerWhatsapp"] },
@@ -1069,7 +1213,7 @@
           field(s, "phoneNumber", "Phone number for “Call us”", { max: 20, inputmode: "tel", tidy: tidyPhone, hint: "e.g. +962794606009. Empty = no call buttons." }),
           field(s, "phoneDisplay", "Phone number as shown", { max: 40, placeholder: "079 460 6009" })
         ),
-        field(s, "reviewFormUrl", "Review form link (optional)", { type: "url", max: 500, placeholder: "https://forms.gle/…", hint: "e.g. a Google Form. Empty = the review button opens Instagram instead." })
+        field(s, "reviewFormUrl", "Outside review form link (optional)", { type: "url", max: 500, placeholder: "https://forms.gle/…", hint: "e.g. a Google Form. Only needed if you don’t use the shop’s own “Write a review” form (Reviews tab)." })
       ),
       h("details", { class: "card group" },
         h("summary", { text: "Shop name, logo & link preview" }),

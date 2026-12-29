@@ -25,13 +25,17 @@ export function scriptJson(value) {
     .replace(/\u2029/g, "\\u2029");
 }
 
-export function pageCsp(nonce) {
+const TURNSTILE = "https://challenges.cloudflare.com";
+
+/** turnstile: allow Cloudflare's "are you human" check (only when the review form is on). */
+export function pageCsp(nonce, turnstile) {
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}'`,
+    `script-src 'self' 'nonce-${nonce}'` + (turnstile ? " " + TURNSTILE : ""),
+    turnstile ? "frame-src " + TURNSTILE : "frame-src 'none'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src https://fonts.gstatic.com",
-    "img-src 'self' data:",
+    "img-src 'self' data: blob:", // blob: = preview of a photo chosen in the review form
     "media-src 'self'",
     "connect-src 'self'",
     "frame-ancestors 'none'",
@@ -70,10 +74,11 @@ function shorten(s, max) {
 
 /**
  * Render index.html.
- *   data    – result of publicData() (or null when the database isn't set up)
- *   product – a product for /p/<id> pages (optional)
+ *   data       – result of publicData() (or null when the database isn't set up)
+ *   product    – a product for /p/<id> pages (optional)
+ *   reviewForm – { siteKey } when customers may write reviews (optional)
  */
-export async function renderPage(env, request, data, product) {
+export async function renderPage(env, request, data, product, reviewForm) {
   const url = new URL(request.url);
   const origin = url.origin;
   const page = await env.ASSETS.fetch(new Request(origin + "/", { headers: { Accept: "text/html" } }));
@@ -124,7 +129,8 @@ export async function renderPage(env, request, data, product) {
         else if (src === "data/config.js") {
           el.after(
             `<script nonce="${nonce}">window.ODDBOX_SETTINGS=${scriptJson(settings)};` +
-            `window.ODDBOX_DATA=${scriptJson({ products: data.products, reviews: data.reviews })};</script>`,
+            `window.ODDBOX_DATA=${scriptJson({ products: data.products, reviews: data.reviews })};` +
+            `window.ODDBOX_REVIEW_FORM=${scriptJson(reviewForm || null)};</script>`,
             { html: true }
           );
         }
@@ -154,7 +160,7 @@ export async function renderPage(env, request, data, product) {
   const headers = new Headers({
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-cache",
-    "Content-Security-Policy": pageCsp(nonce)
+    "Content-Security-Policy": pageCsp(nonce, !!(useDb && reviewForm))
   });
   return rewriter.transform(new Response(page.body, { status: 200, headers }));
 }

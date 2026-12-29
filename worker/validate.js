@@ -111,6 +111,7 @@ export function cleanProduct(input) {
     price: price(input.price),
     images: list(input.images, 20, mediaRef),
     videos: list(input.videos, 6, mediaRef),
+    media: [], // photos and videos in the order chosen in the admin page (see below)
     badges: list(input.badges, 4, (b) => {
       const v = text(b, 20).toLowerCase().replace(/[\s_]+/g, "-");
       return BADGES.includes(v) ? v : "";
@@ -118,6 +119,17 @@ export function cleanProduct(input) {
     checkoutUrl: httpsUrl(input.checkoutUrl),
     dateAdded: isoDate(input.dateAdded)
   };
+  // One ordered list of photos and videos (the order customers swipe through).
+  // "images" and "videos" stay in step with it – the shop uses the first photo for
+  // cards and link previews. Files missing from the order are added at the end.
+  if (Array.isArray(input.media) && input.media.length) {
+    const media = list(input.media, 26, mediaRef);
+    for (const ref of data.images.concat(data.videos)) if (!media.includes(ref)) media.push(ref);
+    data.images = media.filter((ref) => !/\.mp4$/i.test(ref)).slice(0, 20);
+    data.videos = media.filter((ref) => /\.mp4$/i.test(ref)).slice(0, 6);
+    data.media = media.filter((ref) => data.images.includes(ref) || data.videos.includes(ref));
+  }
+  if (!data.media.length) delete data.media;
   if (!data.name && !data.nameAr) throw new InputError("Give the product a name.");
   return { data, published: bool(input.published, true) };
 }
@@ -139,6 +151,25 @@ export function cleanReview(input) {
   };
   if (!data.text && !data.photo) throw new InputError("A review needs a text or a photo.");
   return { data, published: bool(input.published, true) };
+}
+
+/**
+ * A review sent by a customer through the shop's "Write a review" form.
+ * Error messages are short codes – the shop shows them in the customer's language.
+ * productIds: the products that are on the shop right now (anything else is dropped).
+ */
+export function cleanSubmission(input, productIds) {
+  let rating = Math.round(Number(input.rating));
+  if (!(rating >= 1 && rating <= 5)) throw new InputError("need-rating");
+  const words = text(input.text, 1000);
+  if (words.length < 2) throw new InputError("need-text");
+  const productId = slugify(input.productId);
+  return {
+    name: text(input.name, 40).replace(/\s+/g, " "),
+    rating,
+    text: words,
+    productId: productId && productIds.has(productId) ? productId : ""
+  };
 }
 
 /* ------------------------------ Settings ------------------------------ */
@@ -190,6 +221,7 @@ export function cleanSettings(input) {
     languages,
     defaultLanguage,
     reviewsPerPage: perPage >= 1 && perPage <= 60 ? perPage : 6,
+    customerReviews: bool(input.customerReviews, true), // "Write a review" form on the shop
     text: {}
   };
   const texts = input.text && typeof input.text === "object" ? input.text : {};

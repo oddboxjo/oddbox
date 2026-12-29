@@ -218,3 +218,21 @@ details.group[open] > summary { margin-bottom: 12px; }
 .blocked { display: grid; min-height: 100vh; place-items: center; padding: 20px; }
 .blocked-card { max-width: 460px; padding: 24px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); text-align: center; }
 .blocked-card .btn { margin: 4px; }
+
+/* Position number on photos & videos */
+.order-tag {
+  position: absolute; top: 6px; inset-inline-end: 6px;
+  min-width: 22px; padding: 1px 6px; border-radius: 999px;
+  background: #fff; color: #0A0A0B; font-size: .72rem; font-weight: 800; text-align: center; box-shadow: 0 1px 4px rgba(0, 0, 0, .5);
+}
+
+/* Reviews sent by customers */
+.warn { margin: 6px 0 0; color: #FFD23F; }
+.waiting { margin: 0 0 24px; }
+.waiting h2 { margin: 18px 0 4px; font-size: 1.2rem; }
+.row.is-waiting { border-color: rgba(255, 107, 26, .55); }
+.row-text.is-full { display: block; -webkit-line-clamp: unset; overflow: visible; white-space: pre-line; color: var(--text); }
+.tag-warn { background: #FFD23F; color: #0A0A0B; }
+.thumb-link { display: block; align-self: start; }
+.row-actions.is-stacked { flex-wrap: wrap; }
+.media-grid .media-item:not(.is-wide) .cover-tag { top: auto; bottom: 50px; }
