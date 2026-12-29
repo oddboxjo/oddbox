@@ -1,0 +1,15 @@
+worker/
+wrangler.jsonc
+.assetsignore
+.gitignore
+.nojekyll
+README.md
+.dev.vars*
+.env*
+.wrangler/
+node_modules/
+package.json
+package-lock.json
+myImages/
+.claude/
+.DS_Store
