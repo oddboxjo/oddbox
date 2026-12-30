@@ -158,7 +158,7 @@ export async function renderPage(env, request, data, product, reviewForm) {
         if (src === "data/products.js" || src === "data/reviews.js") el.remove();
         else if (src === "data/config.js") {
           el.after(
-            `<script nonce="${nonce}">window.ODDBOX_SETTINGS=${scriptJson(settings)};` +
+            `<script nonce="${nonce}">window.ODDBOX_SETTINGS=${scriptJson(storedSettings)};` +
             `window.ODDBOX_DATA=${scriptJson({ products: data.products, reviews: data.reviews })};` +
             `window.ODDBOX_REVIEW_FORM=${scriptJson(reviewForm || null)};</script>`,
             { html: true }
@@ -167,7 +167,11 @@ export async function renderPage(env, request, data, product, reviewForm) {
       }
     });
 
-  if (useDb) rewriter = rewriter.on("head", { element(el) { el.prepend('<base href="/">', { html: true }); } });
+  if (useDb) {
+    rewriter = rewriter
+      .on("head", { element(el) { el.prepend('<base href="/">', { html: true }); } })
+      .on("#hero-line", { element(el) { el.setAttribute("hidden", ""); } });
+  }
 
   if (meta) {
     rewriter = rewriter
@@ -212,13 +216,6 @@ export async function renderPage(env, request, data, product, reviewForm) {
           el.append(`<script type="application/ld+json" nonce="${nonce}">${scriptJson(website)}</script>`, { html: true });
         } })
         .on("#hero-title", { element(el) { el.setInnerContent(textsFor(settings, meta.lang).tagline || meta.siteName); } });
-      if (jordanBrand) {
-        rewriter = rewriter.on("#hero-line", { element(el) {
-          const identity = meta.lang === "ar" ? "OddBox JO (أوتبوكس جو) — متجر ألعاب ومنتجات رائجة في الأردن" :
-            "OddBox JO (أوتبوكس جو) — toys, games and trending finds in Jordan";
-          el.before(`<p class="muted">${escapeHtml(identity)}</p>`, { html: true });
-        } });
-      }
     }
     const languages = (settings?.languages || []).filter((lang) => lang === "en" || lang === "ar");
     if (languages.length > 1) {
