@@ -209,11 +209,28 @@ export async function renderPage(env, request, data, product, reviewForm) {
         "@type": "WebSite",
         url: origin + "/",
         name: meta.siteName,
-        alternateName: jordanBrand ? ["اودد بوكس", "Odd Box JO", "OddBox"] : undefined
+        alternateName: jordanBrand ? ["اودد بوكس", "Odd Box JO", "OddBox"] : undefined,
+        publisher: jordanBrand ? { "@id": origin + "/#organization" } : undefined
+      };
+      const organization = {
+        "@context": "https://schema.org",
+        "@type": "OnlineStore",
+        "@id": origin + "/#organization",
+        name: "OddBox JO",
+        alternateName: "اودد بوكس",
+        url: origin + "/",
+        description: meta.lang === "ar"
+          ? "متجر إلكتروني للألعاب والمنتجات الرائجة في الأردن."
+          : "An online store for toys, games and trending products in Jordan.",
+        areaServed: { "@type": "Country", name: "Jordan" },
+        sameAs: ["https://www.instagram.com/oddbox.jo/", "https://www.facebook.com/61593908042480/"]
       };
       rewriter = rewriter
         .on("head", { element(el) {
           el.append(`<script type="application/ld+json" nonce="${nonce}">${scriptJson(website)}</script>`, { html: true });
+          if (jordanBrand) {
+            el.append(`<script type="application/ld+json" nonce="${nonce}">${scriptJson(organization)}</script>`, { html: true });
+          }
         } })
         .on("#hero-title", { element(el) { el.setInnerContent(textsFor(settings, meta.lang).tagline || meta.siteName); } });
     }
