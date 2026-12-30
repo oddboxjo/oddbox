@@ -111,7 +111,10 @@ export async function renderPage(env, request, data, product, reviewForm) {
 
   const nonce = makeNonce();
   const useDb = !!(data && data.initialized);
-  const settings = useDb ? data.settings : null;
+  const storedSettings = useDb ? data.settings : null;
+  const settings = storedSettings && (!storedSettings.shopName || storedSettings.shopName === "OddBox")
+    ? { ...storedSettings, shopName: "OddBox JO" }
+    : storedSettings;
 
   // Titles and link previews (only when the database is in use; otherwise index.html's own tags stay).
   let meta = null;
@@ -134,7 +137,9 @@ export async function renderPage(env, request, data, product, reviewForm) {
       meta = {
         lang,
         title: T.tagline ? shop + " – " + T.tagline : shop,
-        description: shorten(T.metaDescription || T.heroLine || T.tagline || "", 200),
+        description: shorten(T.metaDescription || (lang === "ar"
+          ? shop + " (أوتبوكس جو) متجر إلكتروني في الأردن للألعاب والمنتجات الرائجة. " + (T.heroLine || "")
+          : shop + " is an online shop in Jordan for toys, games and trending finds. " + (T.heroLine || "")), 200),
         image: defaultImage,
         url: origin + "/" + langSuffix
       };
@@ -194,7 +199,26 @@ export async function renderPage(env, request, data, product, reviewForm) {
           el.prepend(intro, { html: true });
         } });
     } else {
-      rewriter = rewriter.on("#hero-title", { element(el) { el.setInnerContent(textsFor(settings, meta.lang).tagline || meta.siteName); } });
+      const jordanBrand = meta.siteName === "OddBox JO";
+      const website = {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        url: origin + "/",
+        name: meta.siteName,
+        alternateName: jordanBrand ? ["Odd Box JO", "OddBox", "أوتبوكس جو", "أوت بوكس جو", "أوتبوكس"] : undefined
+      };
+      rewriter = rewriter
+        .on("head", { element(el) {
+          el.append(`<script type="application/ld+json" nonce="${nonce}">${scriptJson(website)}</script>`, { html: true });
+        } })
+        .on("#hero-title", { element(el) { el.setInnerContent(textsFor(settings, meta.lang).tagline || meta.siteName); } });
+      if (jordanBrand) {
+        rewriter = rewriter.on("#hero-line", { element(el) {
+          const identity = meta.lang === "ar" ? "OddBox JO (أوتبوكس جو) — متجر ألعاب ومنتجات رائجة في الأردن" :
+            "OddBox JO (أوتبوكس جو) — toys, games and trending finds in Jordan";
+          el.before(`<p class="muted">${escapeHtml(identity)}</p>`, { html: true });
+        } });
+      }
     }
     const languages = (settings?.languages || []).filter((lang) => lang === "en" || lang === "ar");
     if (languages.length > 1) {
