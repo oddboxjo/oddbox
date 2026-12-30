@@ -138,7 +138,7 @@ export async function renderPage(env, request, data, product, reviewForm) {
         lang,
         title: T.tagline ? shop + " – " + T.tagline : shop,
         description: shorten(T.metaDescription || (lang === "ar"
-          ? shop + " (أوتبوكس جو) متجر إلكتروني في الأردن للألعاب والمنتجات الرائجة. " + (T.heroLine || "")
+          ? "اودد بوكس (" + shop + ") متجر إلكتروني في الأردن للألعاب والمنتجات الرائجة. " + (T.heroLine || "")
           : shop + " is an online shop in Jordan for toys, games and trending finds. " + (T.heroLine || "")), 200),
         image: defaultImage,
         url: origin + "/" + langSuffix
@@ -209,7 +209,7 @@ export async function renderPage(env, request, data, product, reviewForm) {
         "@type": "WebSite",
         url: origin + "/",
         name: meta.siteName,
-        alternateName: jordanBrand ? ["Odd Box JO", "OddBox", "أوتبوكس جو", "أوت بوكس جو", "أوتبوكس"] : undefined
+        alternateName: jordanBrand ? ["اودد بوكس", "Odd Box JO", "OddBox"] : undefined
       };
       rewriter = rewriter
         .on("head", { element(el) {
