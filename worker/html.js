@@ -67,6 +67,31 @@ function textsFor(settings, lang) {
 
 const local = (item, field, lang) => (lang === "ar" ? item[field + "Ar"] || item[field] : item[field] || item[field + "Ar"]) || "";
 
+function escapeHtml(value) {
+  const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  return String(value ?? "").replace(/[&<>"']/g, (character) => entities[character]);
+}
+
+function productData(product, meta, origin) {
+  const badges = product.badges || [];
+  const availability = badges.includes("sold-out") ? "OutOfStock" :
+    badges.includes("coming-soon") ? "PreOrder" : "InStock";
+  const price = String(product.price ?? "").trim();
+  const single = /^\d+(?:\.\d+)?$/.test(price);
+  const range = /^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$/.exec(price);
+  const offer = { priceCurrency: "JOD", availability: "https://schema.org/" + availability, url: meta.url };
+  return {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: local(product, "name", meta.lang),
+    description: local(product, "description", meta.lang) || meta.description,
+    image: (product.images || []).map((image) => absoluteUrl(origin, image, "images/products/")).filter(Boolean),
+    url: meta.url,
+    offers: single ? { "@type": "Offer", ...offer, price } :
+      range ? { "@type": "AggregateOffer", ...offer, lowPrice: range[1], highPrice: range[2] } : undefined
+  };
+}
+
 function shorten(s, max) {
   s = String(s || "").replace(/\s+/g, " ").trim();
   return s.length > max ? s.slice(0, max - 1).replace(/\s+\S*$/, "") + "…" : s;
@@ -137,7 +162,7 @@ export async function renderPage(env, request, data, product, reviewForm) {
       }
     });
 
-  if (product) rewriter = rewriter.on("head", { element(el) { el.prepend('<base href="/">', { html: true }); } });
+  if (useDb) rewriter = rewriter.on("head", { element(el) { el.prepend('<base href="/">', { html: true }); } });
 
   if (meta) {
     rewriter = rewriter
@@ -154,7 +179,42 @@ export async function renderPage(env, request, data, product, reviewForm) {
       .on('meta[name="twitter:image"]', setContent(meta.image))
       .on('link[rel="canonical"]', { element(el) { el.setAttribute("href", meta.url); } });
     // Product photos aren't 1200×630 – let the apps measure them.
-    if (product) rewriter = rewriter.on('meta[property="og:image:width"], meta[property="og:image:height"]', { element(el) { el.remove(); } });
+    if (product) {
+      const details = productData(product, meta, origin);
+      rewriter = rewriter
+        .on("head", { element(el) {
+          el.append(`<script type="application/ld+json" nonce="${nonce}">${scriptJson(details)}</script>`, { html: true });
+        } })
+        .on("main", { element(el) {
+          const price = String(product.price ?? "").trim();
+          const description = escapeHtml(details.description).replace(/\r?\n/g, "<br>");
+          const intro = `<section class="section" id="server-product"><h1>${escapeHtml(details.name)}</h1>` +
+            `<p>${description}</p>` + (price ? `<p>${escapeHtml(price)} JOD</p>` : "") +
+            `<a href="/">${meta.lang === "ar" ? "كل المنتجات" : "Browse all products"}</a></section>`;
+          el.prepend(intro, { html: true });
+        } });
+    } else {
+      rewriter = rewriter.on("#hero-title", { element(el) { el.setInnerContent(textsFor(settings, meta.lang).tagline || meta.siteName); } });
+    }
+    const languages = (settings?.languages || []).filter((lang) => lang === "en" || lang === "ar");
+    if (languages.length > 1) {
+      const base = new URL(meta.url);
+      const defaultLanguage = pickLanguage(settings, "");
+      rewriter = rewriter.on("head", { element(el) {
+        for (const lang of languages) {
+          base.search = lang === defaultLanguage ? "" : "?lang=" + lang;
+          el.append(`<link rel="alternate" hreflang="${lang}" href="${escapeHtml(base.href)}">`, { html: true });
+        }
+      } });
+    }
+    rewriter = rewriter.on("#product-grid", { element(el) {
+      const suffix = new URL(meta.url).search;
+      const links = data.products.map((item) => {
+        const href = "/p/" + encodeURIComponent(item.id) + suffix;
+        return `<li><a href="${escapeHtml(href)}">${escapeHtml(local(item, "name", meta.lang))}</a></li>`;
+      });
+      el.setInnerContent(links.join(""), { html: true });
+    } });
   }
 
   const headers = new Headers({
