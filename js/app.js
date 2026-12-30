@@ -578,7 +578,7 @@
     // Decorative photo collage on larger screens: the 3 newest products with photos.
     const picks = state.products.filter((p) => p.images.length && !p.soldOut).slice(0, 3);
     fill($("#hero-collage"), picks.map((p) =>
-      h("a", { class: "collage-item", href: "#product=" + encodeURIComponent(p.id), "data-product-link": p.id, tabindex: "-1" },
+      h("a", { class: "collage-item", href: productUrl(p), "data-product-link": p.id, tabindex: "-1" },
         makeImage(p.images[0], "", {})
       )
     ));
@@ -682,7 +682,7 @@
     return h("li", { class: "product-item" },
       h("a", {
         class: "product-card" + (p.soldOut ? " is-sold-out" : ""),
-        href: "#product=" + encodeURIComponent(p.id),
+        href: productUrl(p),
         "data-product-link": p.id
       },
         h("span", { class: "product-media" },
@@ -779,7 +779,7 @@
       ),
       product ? h("a", {
         class: "review-product",
-        href: "#product=" + encodeURIComponent(product.id),
+        href: productUrl(product),
         "data-product-link": product.id,
         text: t("aboutProduct", { product: loc(product, "name") })
       }) : null
@@ -1419,37 +1419,43 @@
      Opening a product adds a history entry, so the phone's Back button
      closes the popup instead of leaving the site.
      =================================================================== */
-  function productIdFromHash() {
-    const m = /^#product=(.+)$/.exec(location.hash);
+  function productIdFromLocation() {
+    const m = /^\/p\/([^/]+)\/?$/.exec(location.pathname) || /^#product=(.+)$/.exec(location.hash);
     if (!m) return "";
     try { return slugify(decodeURIComponent(m[1])); } catch (e) { return slugify(m[1]); }
   }
 
-  function syncFromHash() {
-    const id = productIdFromHash();
+  function syncProductLocation() {
+    const id = productIdFromLocation();
     const p = id ? state.productsById[id] : null;
     if (p) return showProduct(p);
     hideProduct();
     if (id) {
       // Unknown product (maybe removed) – clean the address and show the product list.
-      try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignore */ }
+      try { history.replaceState(null, "", shopLocation()); } catch (e) { /* ignore */ }
       const list = $("#products");
       if (list) list.scrollIntoView();
     }
   }
 
+  function shopLocation() {
+    const path = /^\/p\//.test(location.pathname) ? "/" : location.pathname;
+    return path + location.search;
+  }
+
   function goToProduct(id) {
-    const hash = "#product=" + encodeURIComponent(id);
-    if (location.hash === hash) return syncFromHash();
-    const alreadyOpen = isOpen($("#product-modal"));
+    const product = state.productsById[id];
+    if (!product) return;
+    const target = productUrl(product);
+    if (location.href === target) return syncProductLocation();
     try {
-      if (alreadyOpen) history.replaceState(history.state, "", location.pathname + location.search + hash);
-      else history.pushState({ oddboxProduct: true }, "", location.pathname + location.search + hash);
+      if (isOpen($("#product-modal"))) history.replaceState(history.state, "", target);
+      else history.pushState({ oddboxProduct: true }, "", target);
     } catch (e) {
-      location.hash = hash; // fallback – "hashchange" will open the product
+      location.assign(target);
       return;
     }
-    syncFromHash();
+    syncProductLocation();
   }
 
   function requestCloseProduct() {
@@ -1457,7 +1463,7 @@
       history.back(); // "popstate" will close the popup
       return;
     }
-    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignore */ }
+    try { history.replaceState(null, "", shopLocation()); } catch (e) { /* ignore */ }
     hideProduct();
   }
 
@@ -1538,11 +1544,8 @@
 
     loadData();
 
-    // A shared link like oddboxjo.com/p/balance-bike → open that product on the normal page.
-    const sharedPath = /^\/p\/([^/]+)\/?$/.exec(location.pathname);
-    if (sharedPath) {
-      try { history.replaceState(null, "", "/" + location.search + "#product=" + sharedPath[1]); } catch (e) { /* ignore */ }
-    }
+    const productSummary = $("#server-product");
+    if (productSummary) productSummary.remove();
 
     renderAll();
 
@@ -1581,13 +1584,13 @@
 
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("click", onDocumentClick);
-    window.addEventListener("popstate", syncFromHash);
-    window.addEventListener("hashchange", syncFromHash);
+    window.addEventListener("popstate", syncProductLocation);
+    window.addEventListener("hashchange", syncProductLocation);
 
     initFloatingButton();
 
     // Open a shared product link (#product=...) or jump to a section (#reviews)
-    if (productIdFromHash()) syncFromHash();
+    if (productIdFromLocation()) syncProductLocation();
     else if (location.hash.length > 1) {
       let target = null;
       try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (e) { /* ignore */ }
