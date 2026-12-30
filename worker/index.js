@@ -123,7 +123,8 @@ async function route(request, env, ctx) {
     const data = await loadPublic(env);
     const product = data && data.initialized ? data.products.find((p) => p.id === id) : null;
     if (!product) {
-      // Database not in use yet, or product removed: open the normal page instead.
+      if (data && data.initialized) return notFound(env, url);
+      // Static shops still open their bundled products via the legacy links.
       const target = new URL("/", url);
       target.search = url.search;
       if (id && !(data && data.initialized)) target.hash = "product=" + encodeURIComponent(id);
