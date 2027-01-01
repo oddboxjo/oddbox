@@ -107,6 +107,7 @@ p { margin: 0 0 10px; }
 fieldset.card { min-width: 0; }
 legend { padding: 0 6px; font-weight: 800; font-size: 1.05rem; }
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .empty { padding: 30px 10px; text-align: center; color: var(--muted); }
 .setup { max-width: 620px; margin: 24px auto; text-align: center; }
 .setup h1 { margin-bottom: 12px; }
@@ -164,6 +165,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--primary); outlin
 .media-item img { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: cover; }
 .media-item.is-wide { width: 220px; }
 .media-item.is-wide img { aspect-ratio: auto; max-height: 160px; object-fit: contain; }
+.editor .media-item.is-wide img { max-height: 320px; }
 .media-item figcaption { display: flex; justify-content: center; gap: 4px; padding: 6px 4px; background: var(--surface-2); }
 .media-item .icon-btn { width: 30px; height: 30px; border-radius: 8px; font-size: .8rem; }
 .cover-tag {

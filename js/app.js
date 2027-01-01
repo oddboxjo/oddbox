@@ -390,10 +390,15 @@
       productId: slugify(raw.productId),
       photo: photo,
       city: str(raw.city),
+      source: Object.prototype.hasOwnProperty.call(REVIEW_SOURCES, raw.source) ? raw.source : "",
+      screenshot: raw.screenshot === true && !!photo, // the photo IS the review (from Google, Facebook…)
       sample: raw.sample === true,
       order: i
     };
   }
+
+  /** Where a review was first posted. Brand names stay the same in every language. */
+  const REVIEW_SOURCES = { google: "Google", facebook: "Facebook", instagram: "Instagram", whatsapp: "WhatsApp", tiktok: "TikTok", other: "" };
 
   function categoryKey(p) {
     return (p.category || p.categoryAr).toLowerCase();
@@ -761,22 +766,28 @@
 
   function reviewCard(r, compact) {
     const product = !compact && r.productId ? state.productsById[r.productId] : null;
-    const name = r.name || t("anonymous");
-    return h("article", { class: "review-card" + (r.photo ? " has-photo" : "") + (compact ? " is-compact" : "") },
+    // A screenshot already shows who wrote it, so "Customer" isn't added when no name is typed.
+    const name = r.name || (r.screenshot ? "" : t("anonymous"));
+    const source = REVIEW_SOURCES[r.source] || "";
+    const foot = [
+      name ? h("span", { class: "review-name", dir: "auto", text: name }) : null,
+      r.city ? h("span", { dir: "auto", text: r.city }) : null,
+      r.date ? h("time", { datetime: r.date, text: formatDate(r.date) }) : null
+    ].filter(Boolean);
+    return h("article", { class: "review-card" + (r.photo && !r.screenshot ? " has-photo" : "") + (r.screenshot ? " is-screenshot" : "") + (compact ? " is-compact" : "") },
       h("div", { class: "review-top" },
         r.rating ? stars(r.rating) : h("span"),
         h("span", { class: "review-tags" },
-          r.photo ? h("span", { class: "photo-tag" }, icon("camera"), h("span", { text: t("photoReview") })) : null,
+          source ? h("span", { class: "source-tag", text: t("reviewFrom", { source: source }) }) : null,
+          r.screenshot && !source ? h("span", { class: "source-tag", text: t("reviewScreenshot") }) : null,
+          r.photo && !r.screenshot ? h("span", { class: "photo-tag" }, icon("camera"), h("span", { text: t("photoReview") })) : null,
           r.sample ? sampleTag() : null
         )
       ),
+      r.photo && r.screenshot ? reviewPhoto(r, name, source) : null,
       r.text ? h("p", { class: "review-text", dir: "auto", text: r.text }) : null,
-      r.photo ? reviewPhoto(r, name) : null,
-      h("p", { class: "review-foot" },
-        h("span", { class: "review-name", dir: "auto", text: name }),
-        r.city ? h("span", { dir: "auto", text: r.city }) : null,
-        r.date ? h("time", { datetime: r.date, text: formatDate(r.date) }) : null
-      ),
+      r.photo && !r.screenshot ? reviewPhoto(r, name, source) : null,
+      foot.length ? h("p", { class: "review-foot" }, foot) : null,
       product ? h("a", {
         class: "review-product",
         href: productUrl(product),
@@ -786,15 +797,18 @@
     );
   }
 
-  function reviewPhoto(r, name) {
-    const alt = t("reviewPhotoAlt", { name: name });
+  function reviewPhoto(r, name, source) {
+    const alt = r.screenshot
+      ? t("reviewScreenshotAlt") + (source ? " (" + source + ")" : "")
+      : t("reviewPhotoAlt", { name: name || t("anonymous") });
+    const caption = [name, r.city, source && t("reviewFrom", { source: source })].filter(Boolean).join(" · ");
     return h("button", {
       type: "button",
-      class: "review-photo",
+      class: "review-photo" + (r.screenshot ? " is-screenshot" : ""),
       "aria-label": t("enlargePhoto") + ": " + alt,
-      onclick: () => openLightbox(r.photo, alt, [name, r.city].filter(Boolean).join(" · "))
+      onclick: () => openLightbox(r.photo, alt, caption)
     },
-      makeImage(r.photo, alt, { width: 800, height: 600 }),
+      makeImage(r.photo, alt, r.screenshot ? { width: 800, height: 1000 } : { width: 800, height: 600 }),
       h("span", { class: "review-photo-zoom" }, icon("expand"))
     );
   }

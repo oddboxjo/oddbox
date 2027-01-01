@@ -12,8 +12,10 @@ reviews (including ones customers send from the shop), the announcement bar, all
 contact numbers, logo and link-preview picture.
 You don't need to edit any file.
 
-> **Don't upload the `myImages/` folder** to GitHub. It holds your original files (including a
-> 34 MB zip). The website uses the optimised copies in `images/` and `videos/`.
+> **On this Mac** the project folder `~/Documents/Claude/oddBox` has two parts:
+> `website/` is this repository (everything that goes to GitHub), and `private/` holds your
+> original photos, videos and logo, which never go to GitHub. The website uses the optimised
+> copies in `images/` and `videos/`.
 
 ---
 
@@ -88,7 +90,7 @@ Until all three are set, the admin page refuses everyone.
 2. Send the changes to GitHub. From this Mac (the folder is connected with a deploy key that
    only works for this repo), in Terminal:
    ```
-   cd ~/Documents/Claude/oddBox
+   cd ~/Documents/Claude/oddBox/website
    git add -A
    git commit -m "Short description of the change"
    git push
@@ -162,6 +164,15 @@ The form stays hidden on the shop until these two keys are added.
   100 waiting at once.
 - **+ Add review** → for reviews customers send you on Instagram: name, city, stars, text,
   date, product and an optional photo.
+- **+ Add screenshot** → for reviews people posted on **Google, Facebook, Instagram, WhatsApp,
+  TikTok** or elsewhere. Upload the screenshot, choose **Where was it posted?**, and pick the
+  stars shown in it (so they count in your average). Name and text are optional. The shop shows
+  the whole screenshot (never cropped) with a label like **On Google**, and it opens bigger when
+  tapped. Before uploading, crop it to just that review, and cover the reviewer's profile picture
+  and surname (iPhone: open the screenshot → **Edit → Markup**). A screenshot with several
+  reviews in it works too; leave the stars on **No stars**.
+  Any review can get a **Where was it posted?** label, and the **This is a screenshot of the
+  review** tick box turns a normal review into a screenshot review and back.
 - Before posting: **ask the customer's permission** (customers who use the form have agreed),
   use their **first name or initials only**, **cover usernames and profile pictures** in DM
   screenshots, and never show phone numbers, addresses or order numbers. **Never post invented

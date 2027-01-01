@@ -27,7 +27,9 @@
       date: "2026-12-29",               // YYYY-MM-DD
       productId: "balance-bike",        // optional: the product's id (from products.js) – or ""
       photo: "",                        // optional: file name in images/reviews/, e.g. "lina-bike.jpg" – or ""
-      city: "Amman"                     // optional – or ""
+      city: "Amman",                    // optional – or ""
+      source: "",                       // optional: where it was posted – "google", "facebook", "instagram", "whatsapp", "tiktok", "other" – or ""
+      screenshot: false                 // true = the photo IS the review (a screenshot). Then "text" may be ""
     },
 
    --------------------------------------------------------------------

@@ -622,6 +622,18 @@ html[lang="ar"] .product-cat { letter-spacing: 0; font-size: .76rem; }
   font-weight: 800;
 }
 .photo-tag .icon { width: 14px; height: 14px; }
+/* "On Google" / "Screenshot" label on reviews posted somewhere else */
+.source-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font-size: .72rem;
+  font-weight: 800;
+}
 .review-text { font-size: .96rem; line-height: 1.55; white-space: pre-line; }
 .review-photo {
   position: relative;
@@ -635,6 +647,9 @@ html[lang="ar"] .product-cat { letter-spacing: 0; font-size: .76rem; }
   cursor: zoom-in;
 }
 .review-photo img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+/* Screenshots of reviews: shown whole (never cropped), tall ones limited in height – tap opens them big */
+.review-photo.is-screenshot { background: var(--color-surface-2); }
+.review-photo.is-screenshot img { aspect-ratio: auto 4 / 5; height: auto; max-height: 480px; object-fit: contain; }
 .review-photo-zoom {
   position: absolute;
   bottom: 8px;
@@ -1080,6 +1095,7 @@ html[lang="ar"] .pm-cat { letter-spacing: 0; font-size: .82rem; }
   .product-media { height: 0; padding-top: 150%; }
   .product-media img { position: absolute; top: 0; left: 0; }
   .review-photo img { height: 220px; }
+  .review-photo.is-screenshot img { height: auto; }
 }
 
 /* "Write a review" form ----------------------------------------------------- */

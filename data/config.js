@@ -174,6 +174,9 @@ window.ODDBOX_CONFIG = {
       anonymous: "Customer",
       aboutProduct: "About: {product}",
       reviewPhotoAlt: "Photo shared by {name}",
+      reviewFrom: "On {source}",                                 // label on reviews from Google, Facebook… ({source} = the name)
+      reviewScreenshot: "Screenshot",                            // label on a screenshot review when the place isn't named
+      reviewScreenshotAlt: "Screenshot of a customer review",    // read aloud to blind visitors
       enlargePhoto: "Enlarge photo",
       starsLabel: "{rating} out of 5 stars",
       productReviewsTitle: "Reviews for this product",
@@ -344,6 +347,9 @@ window.ODDBOX_CONFIG = {
       anonymous: "زبون",
       aboutProduct: "عن: {product}",
       reviewPhotoAlt: "صورة شاركها {name}",
+      reviewFrom: "على {source}",
+      reviewScreenshot: "لقطة شاشة",
+      reviewScreenshotAlt: "لقطة شاشة لتقييم زبون",
       enlargePhoto: "تكبير الصورة",
       starsLabel: "{rating} من 5 نجوم",
       productReviewsTitle: "تقييمات هذا المنتج",

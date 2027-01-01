@@ -6,6 +6,8 @@
 
 export const BADGES = ["new", "bestseller", "sold-out", "coming-soon"];
 export const LANGUAGES = ["en", "ar"];
+/** Where a review was first posted ("" = sent to OddBox directly or through the website). */
+export const REVIEW_SOURCES = ["google", "facebook", "instagram", "whatsapp", "tiktok", "other"];
 
 const MEDIA_EXT = /\.(jpe?g|png|webp|gif|svg|mp4)$/i;
 
@@ -147,9 +149,14 @@ export function cleanReview(input) {
     text: text(input.text, 3000),
     date: isoDate(input.date),
     productId: slugify(input.productId),
-    photo: mediaRef(input.photo)
+    photo: mediaRef(input.photo),
+    source: "",
+    screenshot: false // true = the photo IS the review (a screenshot from Google, Facebook…)
   };
-  if (!data.text && !data.photo) throw new InputError("A review needs a text or a photo.");
+  const source = text(input.source, 20).toLowerCase();
+  if (REVIEW_SOURCES.includes(source)) data.source = source;
+  data.screenshot = input.screenshot === true && !!data.photo;
+  if (!data.text && !data.photo) throw new InputError("A review needs a text, a photo or a screenshot.");
   return { data, published: bool(input.published, true) };
 }
 

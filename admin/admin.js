@@ -198,7 +198,7 @@
     }
   }
 
-  /** Shrink and re-save a photo (JPEG, or PNG to keep a transparent logo). */
+  /** Shrink and re-save a photo (JPEG, or PNG to keep a transparent logo). opts: png, maxSide, quality */
   async function preparePhoto(file, opts) {
     opts = opts || {};
     const type = opts.png ? "image/png" : "image/jpeg";
@@ -218,7 +218,7 @@
     ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
     if (src.close) src.close();
     return new Promise((resolve, reject) => {
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("This photo couldn’t be processed."))), type, 0.82);
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("This photo couldn’t be processed."))), type, opts.quality || 0.82);
     });
   }
 
@@ -422,9 +422,12 @@
     };
   }
 
-  function openEditor(kind, item, submission) {
+  /** preset: starting values for a new item, e.g. { screenshot: true } */
+  function openEditor(kind, item, submission, preset) {
     const isNew = !item || !!submission;
-    const draft = submission ? reviewFromSubmission(submission) : isNew ? (kind === "product" ? emptyProduct() : emptyReview()) : clone(item);
+    const draft = submission ? reviewFromSubmission(submission)
+      : isNew ? Object.assign(kind === "product" ? emptyProduct() : emptyReview(), preset || {})
+      : kind === "review" ? Object.assign({ source: "", screenshot: false }, clone(item)) : clone(item);
     state.editor = { kind, isNew, original: submission ? null : item, submission: submission || null, draft };
     state.dirty = false;
     $("#tabs").hidden = true;
@@ -818,8 +821,23 @@
 
   /* =============================== REVIEWS ============================= */
   function emptyReview() {
-    return { name: "", city: "", rating: 5, text: "", date: today(), productId: "", photo: "", published: true };
+    return { name: "", city: "", rating: 5, text: "", date: today(), productId: "", photo: "", source: "", screenshot: false, published: true };
   }
+
+  /** Where a review was first posted (same list as REVIEW_SOURCES in worker/validate.js). */
+  const SOURCES = [
+    ["", "Sent to us / the website form"],
+    ["google", "Google"],
+    ["facebook", "Facebook"],
+    ["instagram", "Instagram"],
+    ["whatsapp", "WhatsApp"],
+    ["tiktok", "TikTok"],
+    ["other", "Somewhere else"]
+  ];
+  const sourceName = (key) => { const s = key && SOURCES.find((x) => x[0] === key); return s ? s[1] : ""; };
+
+  /** Screenshots keep more detail than photos, so the text in them stays sharp. */
+  const prepareScreenshot = (file) => preparePhoto(file, { maxSide: 2400, quality: 0.9 });
 
   const starText = (n) => (n > 0 ? "★★★★★".slice(0, n) + "☆☆☆☆☆".slice(0, 5 - n) : "No stars");
   const productName = (id) => {
@@ -828,7 +846,7 @@
   };
 
   function reviewFromSubmission(sub) {
-    return { name: str(sub.name), city: "", rating: Number(sub.rating) || 5, text: str(sub.text), date: sub.date || today(), productId: str(sub.productId), photo: str(sub.photo), published: true };
+    return { name: str(sub.name), city: "", rating: Number(sub.rating) || 5, text: str(sub.text), date: sub.date || today(), productId: str(sub.productId), photo: str(sub.photo), source: "", screenshot: false, published: true };
   }
 
   /** Phone numbers, @usernames or links – worth a second look before publishing. */
@@ -927,24 +945,29 @@
       waitingList(),
       h("div", { class: "section-head" },
         h("h1", { text: "Reviews on the shop (" + reviews.length + ")" }),
-        h("button", { type: "button", class: "btn btn-primary", onclick: () => openEditor("review", null), text: "+ Add review" })
+        h("div", { class: "head-actions" },
+          h("button", { type: "button", class: "btn", onclick: () => openEditor("review", null, null, { screenshot: true, rating: 0 }), text: "+ Add screenshot" }),
+          h("button", { type: "button", class: "btn btn-primary", onclick: () => openEditor("review", null), text: "+ Add review" })
+        )
       ),
       h("p", { class: "muted", text: "Newest first (by the review date)." }),
       reviews.length ? h("ul", { class: "rows" }, reviews.map((r) =>
         h("li", { class: "row" + (r.published ? "" : " is-hidden") },
           r.photo ? h("img", { class: "thumb", src: refUrl(r.photo, "images/reviews/"), alt: "", loading: "lazy", width: 64, height: 64 }) : h("span", { class: "thumb thumb-empty", text: "“" }),
           h("div", { class: "row-main" },
-            h("strong", { class: "row-title", dir: "auto", text: (r.name || "Customer") + (r.city ? " · " + r.city : "") }),
+            h("strong", { class: "row-title", dir: "auto", text: (r.name || (r.screenshot ? "Screenshot" : "Customer")) + (r.city ? " · " + r.city : "") }),
             h("span", { class: "row-meta stars", text: starText(r.rating) + (r.date ? "  " + r.date : "") }),
             r.text ? h("span", { class: "row-text", dir: "auto", text: r.text }) : null,
             h("span", { class: "row-tags" },
               !r.published ? h("span", { class: "tag tag-hidden", text: "Hidden" }) : null,
+              r.screenshot ? h("span", { class: "tag", text: "Screenshot" }) : null,
+              r.source ? h("span", { class: "tag", text: "From " + sourceName(r.source) }) : null,
               r.productId ? h("span", { class: "tag", text: productName(r.productId) || r.productId }) : null
             )
           ),
           h("div", { class: "row-actions" }, h("button", { type: "button", class: "btn btn-sm", onclick: () => openEditor("review", r), text: "Edit" }))
         )
-      )) : h("p", { class: "empty", text: "No reviews yet. Customers can send one from the shop, or tap “+ Add review” to add one they sent you on Instagram." })
+      )) : h("p", { class: "empty", text: "No reviews yet. Customers can send one from the shop. Tap “+ Add review” for one they sent you on Instagram, or “+ Add screenshot” for a review from Google, Facebook…" })
     ));
   }
 
@@ -962,8 +985,8 @@
           e.target.value = "";
           if (!file) return;
           try {
-            photoStatus.textContent = "Uploading photo…";
-            const ref = await upload(await preparePhoto(file), "image", "", null);
+            photoStatus.textContent = d.screenshot ? "Uploading screenshot…" : "Uploading photo…";
+            const ref = await upload(await (d.screenshot ? prepareScreenshot(file) : preparePhoto(file)), "image", "", null);
             d.photo = ref;
             markDirty();
             photoStatus.textContent = "";
@@ -975,11 +998,13 @@
         }
       });
       fill(photoBox, [
-        d.photo ? h("figure", { class: "media-item" },
+        d.photo ? h("figure", { class: "media-item" + (d.screenshot ? " is-wide" : "") }, // screenshots: shown whole, not cropped
           h("img", { src: refUrl(d.photo, "images/reviews/"), alt: "" }),
-          h("figcaption", null, h("button", { type: "button", class: "icon-btn danger", "aria-label": "Remove photo", onclick: () => { d.photo = ""; markDirty(); drawPhoto(); }, text: "✕" }))
+          h("figcaption", null, h("button", { type: "button", class: "icon-btn danger", "aria-label": d.screenshot ? "Remove screenshot" : "Remove photo", onclick: () => { d.photo = ""; markDirty(); drawPhoto(); }, text: "✕" }))
         ) : null,
-        state.data.storage ? h("label", { class: "media-add" }, input, h("span", { text: d.photo ? "Replace photo" : "+ Add photo" })) : null
+        state.data.storage
+          ? h("label", { class: "media-add" }, input, h("span", { text: d.screenshot ? (d.photo ? "Replace screenshot" : "+ Add screenshot") : (d.photo ? "Replace photo" : "+ Add photo") }))
+          : h("p", { class: "warn", text: "Uploads need the photo storage (R2 bucket) connected." })
       ]);
     }
     drawPhoto();
@@ -1016,13 +1041,34 @@
       h("option", { value: "", text: "— Not about one product —" }),
       state.data.products.map((p) => h("option", { value: p.id, selected: d.productId === p.id, text: p.name || p.nameAr }))
     );
+    const sourceSelect = h("select", { id: "f-source", onchange: (e) => { d.source = e.target.value; markDirty(); } },
+      SOURCES.map((s) => h("option", { value: s[0], selected: str(d.source) === s[0], text: s[1] }))
+    );
+    // Switching between "photo" and "screenshot" redraws the editor (the draft keeps everything typed).
+    const photoCard = h("fieldset", { class: "card" },
+      h("legend", { text: d.screenshot ? "Screenshot of the review" : "Photo (optional)" }),
+      h("p", { class: "muted", text: d.screenshot
+        ? "A screenshot from Google, Facebook, Instagram, WhatsApp… It’s shown on the shop in full, and opens bigger when tapped."
+        : "A photo of the product they received, or a DM screenshot (with name and picture covered)." }),
+      photoBox,
+      photoStatus,
+      checkbox("This is a screenshot of the review", !!d.screenshot, (on) => { d.screenshot = on; renderReviewEditor(); })
+    );
 
     fill($("#app"), h("section", { class: "editor" },
       h("div", { class: "editor-head" },
         h("button", { type: "button", class: "btn btn-ghost", onclick: closeEditor, text: "← Back" }),
-        h("h1", { text: sub ? "Check & publish review" : ed.isNew ? "New review" : "Edit review" })
+        h("h1", { text: sub ? "Check & publish review" : ed.isNew ? (d.screenshot ? "New review from a screenshot" : "New review") : "Edit review" })
       ),
-      h("div", { class: "card tip" },
+      d.screenshot ? h("div", { class: "card tip" },
+        h("strong", { text: "Before you upload a screenshot" }),
+        h("ul", null,
+          h("li", { text: "Only real reviews of OddBox – from your Google, Facebook or Instagram page, or a DM." }),
+          h("li", { text: "Crop it to just the review: no other people’s comments, phone numbers or addresses." }),
+          h("li", { text: "Cover the reviewer’s profile picture and surname (iPhone: open the screenshot → Edit → Markup; Android: Edit → Draw)." }),
+          h("li", { text: "One screenshot per review reads best. A screenshot with several reviews also works – leave the stars on “No stars”." })
+        )
+      ) : h("div", { class: "card tip" },
         h("strong", { text: "Before you post a review" }),
         h("ul", null,
           h("li", { text: "Ask the customer if you may show it on the website." }),
@@ -1031,25 +1077,31 @@
           h("li", { text: "Never show phone numbers, addresses or order numbers." })
         )
       ),
+      d.screenshot ? photoCard : null,
       h("fieldset", { class: "card" },
-        h("legend", { text: "Review" }),
+        h("legend", { text: d.screenshot ? "About the review" : "Review" }),
+        h("div", { class: "field" },
+          h("label", { for: "f-source", text: "Where was it posted?" }), sourceSelect,
+          h("small", { class: "hint", text: "The shop shows e.g. “On Google” on the review." })
+        ),
         h("div", { class: "pair" },
-          field(d, "name", "Name (first name or initials)", { max: 60 }),
+          field(d, "name", d.screenshot ? "Name (optional – first name or initials)" : "Name (first name or initials)", { max: 60 }),
           field(d, "city", "City (optional)", { max: 60 })
         ),
-        h("div", { class: "field" }, h("label", { for: "f-rating", text: "Stars" }), ratingSelect),
-        field(d, "text", "What they said", { multiline: true, rows: 5, max: 3000, hint: "Write it in their language – Arabic or English." }),
+        h("div", { class: "field" },
+          h("label", { for: "f-rating", text: "Stars" }), ratingSelect,
+          d.screenshot ? h("small", { class: "hint", text: "Choose the stars shown in the screenshot, so they count in your average rating." }) : null
+        ),
+        field(d, "text", d.screenshot ? "What they said (optional)" : "What they said", {
+          multiline: true, rows: d.screenshot ? 3 : 5, max: 3000,
+          hint: d.screenshot ? "Typing their words too helps Google and people using screen readers." : "Write it in their language – Arabic or English."
+        }),
         h("div", { class: "pair" },
           field(d, "date", "Date", { type: "date" }),
           h("div", { class: "field" }, h("label", { for: "f-product", text: "Product (optional)" }), productSelect)
         )
       ),
-      h("fieldset", { class: "card" },
-        h("legend", { text: "Photo (optional)" }),
-        h("p", { class: "muted", text: "A photo of the product they received, or a DM screenshot (with name and picture covered)." }),
-        photoBox,
-        photoStatus
-      ),
+      d.screenshot ? null : photoCard,
       h("div", { class: "card" }, checkbox("Show on the website", d.published !== false, (on) => { d.published = on; })),
       h("div", { class: "save-bar" }, saveBtn, h("button", { type: "button", class: "btn btn-ghost", onclick: closeEditor, text: "Cancel" })),
       sub ? h("div", { class: "danger-zone" }, h("button", {
@@ -1095,6 +1147,8 @@
     productsTitle: "Title", productsSubtitle: "Line under the title", currency: "Currency", dmForPrice: "Text when there’s no price",
     noProducts: "Text when there are no products",
     reviewsTitle: "Title", reviewsSubtitle: "Line under the title", noReviews: "Text when there are no reviews",
+    reviewFrom: "Label on reviews from Google, Facebook… ({source} = the name)", reviewScreenshot: "Label on screenshot reviews (place not named)",
+    reviewScreenshotAlt: "Screenshot – description read aloud to blind visitors",
     leaveReview: "Review form link button (Google Form)", sendReviewDm: "“Send review on Instagram” button", writeReview: "“Write a review” button",
     reviewFormTitle: "Form title", reviewFormIntro: "Line under the title", reviewFormRating: "Stars – label", reviewFormStar: "Stars – read aloud ({n} = number)",
     reviewFormProduct: "Product – label", reviewFormProductNone: "Product – empty choice", reviewFormText: "Review – label", reviewFormTextPlaceholder: "Review – example text",
@@ -1118,7 +1172,7 @@
     { title: "Top of the page", keys: ["tagline", "heroLine", "metaDescription"] },
     { title: "Trust bar", keys: ["deliveryTitle", "deliveryText", "paymentTitle", "paymentText", "realTitle", "realText", "trustNoReviewsTitle", "trustNoReviewsText"] },
     { title: "Products section", keys: ["productsTitle", "productsSubtitle", "currency", "dmForPrice", "noProducts"] },
-    { title: "Reviews section", keys: ["reviewsTitle", "reviewsSubtitle", "noReviews", "writeReview", "leaveReview", "sendReviewDm"] },
+    { title: "Reviews section", keys: ["reviewsTitle", "reviewsSubtitle", "noReviews", "writeReview", "leaveReview", "sendReviewDm", "reviewFrom", "reviewScreenshot", "reviewScreenshotAlt"] },
     { title: "“Write a review” form", help: "The form customers fill in on the shop.", keys: ["reviewFormTitle", "reviewFormIntro", "reviewFormRating", "reviewFormStar", "reviewFormProduct", "reviewFormProductNone", "reviewFormText", "reviewFormTextPlaceholder", "reviewFormName", "reviewFormNameHint", "reviewFormPhoto", "reviewFormPhotoHint", "reviewFormPhotoRemove", "reviewFormPrivacy", "reviewFormSend", "reviewFormSending", "reviewFormChecking", "reviewFormThanksTitle", "reviewFormThanks", "reviewFormNeedRating", "reviewFormNeedText", "reviewFormErrorPhoto", "reviewFormErrorLimit", "reviewFormErrorCheck", "reviewFormErrorOff", "reviewFormError"] },
     { title: "How to order", keys: ["howToTitle", "howToSubtitle"], list: "steps" },
     { title: "Questions (FAQ)", keys: ["faqTitle"], list: "faq" },
